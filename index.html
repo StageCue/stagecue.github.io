@@ -1,8 +1,13 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
-<title>StageCue</title>
-<meta name="claude:search" content="StageCue, a browser-based show-control video playback app. Drag in video, image and audio files to build a playlist of cues, then play with transport, jump, panic and fader controls, SMPTE timecode and a cue inspector. Looks like a dark live-show control app; similar to QLab or Mitti.">
+<title>StageCue — browser show control &amp; video playback</title>
+<meta name="description" content="StageCue is a free, browser-based show-control app: build a playlist of video, image and audio cues, play them with transport, jump, panic and fader controls, SMPTE timecode, multi-screen output windows and WebRTC broadcast. Runs locally; media never leaves your machine.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<meta property="og:type" content="website"><meta property="og:title" content="StageCue — show control in your browser">
+<meta property="og:description" content="Cue-based video, image and audio playback with timecode, multi-screen outputs and Stream Deck support. No install, no upload.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2210%22%20fill%3D%22%23121212%22/%3E%3Crect%20x%3D%2212%22%20y%3D%2212%22%20width%3D%2240%22%20height%3D%2240%22%20fill%3D%22%23f5a000%22/%3E%3Crect%20x%3D%2223%22%20y%3D%2223%22%20width%3D%2218%22%20height%3D%2218%22%20fill%3D%22none%22%20stroke%3D%22%23121212%22%20stroke-width%3D%225%22/%3E%3C/svg%3E" type="image/svg+xml">
 <style>
 :root{--bg:#1b1c1f;--p:#25272b;--p2:#2e3035;--ln:#3a3c42;--tx:#e6e7ea;--mu:#8b8e96;--ac:#ff8a1f;--ok:#3ecf6e;color-scheme:dark}
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#d9dadd;--p:#ececef;--p2:#f6f6f8;--ln:#c4c6cc;--tx:#1c1d20;--mu:#6b6e76;color-scheme:light}}
@@ -223,7 +228,8 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
 #vlab{position:absolute;left:8px;top:6px;z-index:3;display:flex;gap:8px;align-items:center;font:10px ui-monospace,Menlo,monospace;color:#bbb;letter-spacing:.06em;text-transform:uppercase}
 #vlab select{width:auto;padding:1px 4px;font-size:10px}#vlab span{background:rgba(0,0,0,.65);padding:2px 6px;border:1px solid #333}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
-</style></head><body>
+</style>
+</head><body>
 <div id="menu"><b>StageCue</b>
 <button id="addBtn">+ Add files…</button>
 <button id="prefBtn">Playlist Preferences</button>
@@ -279,17 +285,17 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
 <h5>Resolution per screen</h5><div id="sRows"></div>
 <label class="ck" style="margin-top:10px"><input type="checkbox" id="sAuto" checked> Open output windows after creating</label>
 <p style="text-align:right;margin-bottom:0"><button id="sGo" class="on">Create project</button></p></div></div></dialog>
-<dialog id="bcd"><h3 style="margin-top:0">Broadcast \u00b7 WebRTC peer-to-peer</h3>
+<dialog id="bcd"><h3 style="margin-top:0">Broadcast · WebRTC peer-to-peer</h3>
 <h5 style="margin-top:0">Send the program output</h5>
 <div class="rw"><label>Screen <select id="bcScr"></select></label><label>Frame rate <select id="bcFps"><option>24</option><option selected>30</option><option>60</option></select></label>
 <label>Bitrate <select id="bcBr"><option value="2">2 Mbps</option><option value="4" selected>4 Mbps</option><option value="8">8 Mbps</option><option value="16">16 Mbps</option></select></label>
 <button id="bcGo" class="on">Start broadcast</button></div><p class="sub" id="bcSt">Not broadcasting</p>
 <div class="rw"><button id="bcNew">New viewer code</button><button data-copy="#bcOff">Copy</button><span class="sub">Send this code to the viewer</span></div>
 <textarea id="bcOff" readonly placeholder="Offer code appears here"></textarea>
-<div class="rw"><span class="sub">Paste the viewer\u2019s answer</span><button id="bcConn">Connect viewer</button></div><textarea id="bcAns" placeholder="Answer code from viewer"></textarea>
+<div class="rw"><span class="sub">Paste the viewer’s answer</span><button id="bcConn">Connect viewer</button></div><textarea id="bcAns" placeholder="Answer code from viewer"></textarea>
 <h5>Watch a broadcast</h5>
 <div class="rw"><button id="vwAuto">Auto-join (same browser)</button><span class="sub" id="vwSt">Not connected</span></div>
-<textarea id="vwOff" placeholder="Paste the broadcaster\u2019s offer code"></textarea>
+<textarea id="vwOff" placeholder="Paste the broadcaster’s offer code"></textarea>
 <div class="rw"><button id="vwMake">Create answer</button><button data-copy="#vwAns">Copy</button><span class="sub">Send the answer back to the broadcaster</span></div>
 <textarea id="vwAns" readonly placeholder="Answer code appears here"></textarea>
 <video id="bcVid" autoplay muted playsinline controls></video>
@@ -297,9 +303,9 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
 <p class="sub">Peer-to-peer: video goes straight between browsers, no media server. Codes are exchanged by copy/paste (or automatically between tabs of the same browser). A public STUN server is used only to find a route; strict NATs may need a LAN or VPN. The broadcasting tab must stay visible so it keeps drawing frames.</p>
 <p style="text-align:right;margin-bottom:0"><button onclick="this.closest('dialog').close()" class="on">Close</button></p></dialog>
 <dialog id="sdd"><h3 style="margin-top:0">Elgato Stream Deck</h3><p class="sub" id="sdSt">Not connected</p>
-<div class="rw" style="display:flex;gap:8px;align-items:center;margin:8px 0"><button id="sdConn" class="on">Connect Stream Deck\u2026</button><button id="sdReset">Reset layout</button><span class="sub">Key offset <input id="sdOff" type="number" placeholder="auto" style="width:64px"></span></div>
+<div class="rw" style="display:flex;gap:8px;align-items:center;margin:8px 0"><button id="sdConn" class="on">Connect Stream Deck…</button><button id="sdReset">Reset layout</button><span class="sub">Key offset <input id="sdOff" type="number" placeholder="auto" style="width:64px"></span></div>
 <div id="sdKeys"></div>
-<p class="sub">Uses WebHID (Chrome / Edge, secure page). Quit the Elgato Stream Deck app first, as it holds the device. Keys trigger the assigned action; key icons update live on MK.2, V2 and XL models. Other models work as button inputs. If keys don\u2019t respond, try another key offset.</p>
+<p class="sub">Uses WebHID (Chrome / Edge, secure page). Quit the Elgato Stream Deck app first, as it holds the device. Keys trigger the assigned action; key icons update live on MK.2, V2 and XL models. Other models work as button inputs. If keys don’t respond, try another key offset.</p>
 <p style="text-align:right;margin-bottom:0"><button onclick="this.closest('dialog').close()" class="on">Close</button></p></dialog>
 <dialog id="outd"><h3 style="margin-top:0">Output windows</h3><div id="outl"></div>
 <p><button id="outNew" class="on">Open new output window</button> <button id="outDet">Detect screens</button></p>
@@ -313,8 +319,10 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
 <b>Cmd/Ctrl+Esc</b> Panic<br><b>Cmd/Ctrl+U</b> Expand/collapse selected<br><b>Cmd/Ctrl+Z</b> Undo (+Shift: Redo) · <b>D</b> Duplicate · <b>A</b> Select all · <b>S</b> Save<br><b>Delete</b> Remove selected (not while playing)<br>
 <b>Double-click</b> a cue to jump to it<br><b>Drag</b> cues to reorder; drop files on the playlist to add</div>
 <p style="text-align:right"><button onclick="help.close()" class="on">Close</button></p></dialog>
+<noscript>StageCue needs JavaScript enabled.</noscript>
 <script>
 const $=s=>document.querySelector(s);
+let PK=1;
 const S={cues:[],cur:-1,pos:0,playing:false,sel:new Set(),fader:1,panicked:false,overlay:true,last:0,id:0,
  prefs:{fps:25,start:'00:00:00:00',fade:1,still:5,loop:false,tr:true,jump:'trigger',panic:'pause'}};
 const fpsN=()=>Math.round(S.prefs.fps);
@@ -327,7 +335,7 @@ const total=()=>S.cues.reduce((a,c)=>a+c.dur,0);
 const cur=()=>S.cues[S.cur];
 
 /* ---------- adding cues ---------- */
-async function addFiles(files){for(const f of [...files])await new Promise(res=>{setTimeout(res,8000);
+async function addFiles(files){for(const f of [...files])await new Promise(res0=>{const tm=setTimeout(res0,8000),res=()=>{clearTimeout(tm);res0()};
  const type=f.type.startsWith('video')?'video':f.type.startsWith('audio')?'audio':f.type.startsWith('image')?'image':null;if(!type){warn('Unsupported file type: '+f.name+' (video, audio and images only)');res();return}
  const url=URL.createObjectURL(f);const c={fid:'f'+Date.now()+Math.random(),fname:f.name,size:f.size,id:++S.id,name:f.name.replace(/\.[^.]+$/,''),type,url,dur:S.prefs.still,fade:S.prefs.fade,
   b:1,ct:1,sat:1,hue:0,vol:1,open:false,peaks:null,thumb:type==='image'?url:null};
@@ -385,7 +393,7 @@ function serial(){return{app:'mitti-web',v:2,name:$('#showName').value,created:S
 function saveSoon(){if(!S.ready)return;clearTimeout(saveT);saveT=setTimeout(()=>{try{snap();localStorage.setItem('mittiweb.last',JSON.stringify(serial()));S.savedAt=new Date()}catch(e){warn('Autosave failed (storage full?)')}},400)}
 async function loadShow(p){if(!p||p.app!=='mitti-web')throw new Error('not a Mitti Web show file');S.ready=true;S.panicked=false;pause();S.cues=[];S.sel.clear();S.cur=-1;S.pos=0;Object.assign(S.prefs,p.prefs||{});$('#showName').value=p.name||'Untitled show';S.screens=p.screens&&p.screens.length?p.screens:[{name:'Screen 1',w:1920,h:1080}];outs.forEach(o=>{try{o.w.close()}catch(e){}});outs=[];S.created=p.created;let miss=0;
  for(const c of p.cues){for(const k in CD)if(!(k in c))c[k]=CD[k];if(c.fid){const b=await idbGet(c.fid);if(b){c.url=URL.createObjectURL(b);if(c.type==='image')c.thumb=c.url;peaks(b,c);if(c.type==='video')vthumb(c.url).then(t=>{if(t){c.thumb=t;render()}})}else{c.missing=true;miss++}}S.cues.push(c)}
- S.id=Math.max(S.id,0,...S.cues.map(c=>c.id));if(S.cues.length)S.cur=0;mount(false);render();pvSel();hist=[];hi=-1;snap();warn(miss?miss+' media file(s) missing — use Relink media':'')}
+ S.id=Math.max(S.id,0,...S.cues.map(c=>c.id));if(S.cues.length)S.cur=0;screenSel();sizeScreen();mount(false);render();pvSel();hist=[];hi=-1;snap();warn(miss?miss+' media file(s) missing — use Relink media':'')}
 function mount(xfade){const c=cur(),st=$('#stage'),old=[...st.children];
  const L=document.createElement('div');L.className='layer';let el;
  if(!c||c.missing||!c.url){if(c)warn('Media missing for "'+c.name+'": use Relink media');curEl=null;old.forEach(o=>o.remove());return}
@@ -412,12 +420,23 @@ function panic(){if(S.cur<0)return;S.panicked=true;applyOpacity();const m=S.pref
  setTimeout(()=>{pause();if(m==='rewind'){S.pos=0;if(curEl)curEl.currentTime=0}
   if(m==='next'&&S.cur<S.cues.length-1){go(S.cur+1,false,false);S.panicked=true;applyOpacity()}ui()},S.prefs.fade*1000)}
 function seek(r){const c=cur();if(!c)return;S.pos=r*c.dur;if(curEl)curEl.currentTime=S.pos+c.inp;ui()}
-function loop(now){const dt=(now-S.last)/1000;S.last=now;const c=cur();
+function loop(now){try{tick(now)}catch(e){console.error(e)}requestAnimationFrame(loop)}
+function tick(now){const dt=(now-S.last)/1000;S.last=now;const c=cur();
  if(c&&S.playing){if(curEl&&curEl.readyState>1&&!curEl.paused)S.pos=curEl.currentTime-c.inp;else S.pos+=dt*(curEl?1:c.speed);
   if(S.pos>=c.dur-0.02||(curEl&&curEl.ended))atEnd()}
- fx();if(bc.on)try{drawOut(bc.o)}catch(e){}ui();requestAnimationFrame(loop)}
+ fx();if(bc.on)try{drawOut(bc.o)}catch(e){}ui()}
 
-/* ---------- UI ---------- */
+/* ---------- program screen sizing (fits project aspect into monitor) ---------- */
+S.vs=0;
+function screenSel(){const v=$('#vsel'),n=S.screens.length;if(v.options.length!==n||[...v.options].some((o,i)=>o.dataset.s!==S.screens[i].w+'x'+S.screens[i].h)){
+  v.innerHTML='';S.screens.forEach((s,i)=>{const o=new Option('Screen '+(i+1)+' · '+s.w+'×'+s.h,i);o.dataset.s=s.w+'x'+s.h;v.add(o)})}
+ if(S.vs>=n)S.vs=0;v.value=S.vs}
+function sizeScreen(){const w=$('#prevwrap'),v=$('#vscr'),sc=S.screens[S.vs]||S.screens[0];if(!sc||!w.clientWidth)return;
+ const aw=w.clientWidth-4,ah=w.clientHeight-4,k=Math.max(.01,Math.min(aw/sc.w,ah/sc.h));
+ v.style.width=Math.floor(sc.w*k)+'px';v.style.height=Math.floor(sc.h*k)+'px';
+ if(Math.abs(k-PK)>1e-4){PK=k;[...$('#stage').children].forEach(L=>{const e=L._c&&L.querySelector('video,img');if(e)fxEl(e,L._c)})}}
+function pvSel(){pvUpdate()}
+
 function ui(){const c=cur(),st=starts()[S.cur]||0,off=parseTC(S.prefs.start);
  $('#tc').textContent=fmt(st+S.pos,off);$('#play').textContent=S.playing?'⏸':'▶';
  $('#odot').className='dot'+(S.playing&&!S.panicked?' live':'');
@@ -485,7 +504,7 @@ let wfK='';function drawWF(){const cv=$('#wf'),c0=cur(),k=(c0?c0.id:0)+'|'+S.pos
 /* ---------- operator tools, project, wiring ---------- */
 $('#stopBtn').onclick=stopAll;$('#dupBtn').onclick=dupSel;$('#q').oninput=$('#flt').onchange=render;
 $('#blkBtn').onclick=()=>{blk=!blk;ovl()};$('#tstBtn').onclick=()=>{tst=!tst;ovl()};
-$('#frzBtn').onclick=()=>{frz=!frz;frz?pause():start();ovl()};
+let frzWas=false;$('#frzBtn').onclick=()=>{if(!frz){frzWas=S.playing;if(!S.playing&&!S.cues.length)return;frz=true;pause()}else{frz=false;if(frzWas)start()}ovl()};
 $('#clrBtn').onclick=()=>{if(clr){clr=null;ovl()}else $('#clrIn').click()};$('#clrIn').oninput=e=>{clr=e.target.value;ovl()};
 $('#estop').onclick=()=>{stopAll();blk=true;ovl();warn('EMERGENCY STOP: output black. Press Black to restore.')};
 $('#cdGo').onclick=()=>{if(cdT){clearInterval(cdT.i);cdT=null;ovl();return}const [m,s]=($('#cdIn').value||'0:0').split(':').map(Number);cdT={n:(m||0)*60+(s||0)};
@@ -609,7 +628,7 @@ function sdPress(i){const a=(deck.map||[])[i]||'none';if(a.startsWith('go:')){co
 function sdUI(){const m=deck.m,box=$('#sdKeys');box.innerHTML='';$('#sdSt').textContent=deck.dev?(deck.dev.productName||'Stream Deck')+' \u00b7 '+m.k+' keys connected':(navigator.hid?'Not connected':'WebHID is not available here. Open the page in its own tab in Chrome or Edge.');if(!m)return;box.style.setProperty('--c',m.c);
  for(let i=0;i<m.k;i++){const d=document.createElement('div');d.className='kc';d.dataset.k=i;const sel=document.createElement('select');Object.entries(ACT).forEach(([k,v])=>sel.add(new Option(v[0],k)));sel.add(new Option('Go to cue\u2026','go'));
   const a=deck.map[i]||'none',g=a.startsWith('go:');sel.value=g?'go':a;const num=document.createElement('input');num.type='number';num.min=1;num.value=g?a.slice(3):i+1;num.style.display=g?'':'none';
-  const save=()=>{deck.map[i]=sel.value==='go'?'go:'+(+num.value||1):sel.value;num.style.display=sel.value==='go'?'':'none';localStorage.setItem('stagecue.deck',JSON.stringify(deck.map));deck.sig[i]=null};
+  const save=()=>{deck.map[i]=sel.value==='go'?'go:'+(+num.value||1):sel.value;num.style.display=sel.value==='go'?'':'none';try{localStorage.setItem('stagecue.deck',JSON.stringify(deck.map))}catch(e){};deck.sig[i]=null};
   sel.onchange=num.oninput=save;d.append('Key '+(i+1),sel,num);box.append(d)}}
 async function sdOpen(d){const m=SD[d.productId]||{k:15,c:5,o:3,sz:72};if(!d.opened)await d.open();deck.dev=d;deck.m=m;deck.st=[];deck.sig=[];sdLoad(m.k);
  d.oninputreport=e=>{if(e.reportId!==1)return;const u=new Uint8Array(e.data.buffer,e.data.byteOffset,e.data.byteLength),off=$('#sdOff').value!==''?+$('#sdOff').value:m.o;
@@ -628,7 +647,7 @@ async function deckDraw(i,t,sub,bg){const s=deck.m.sz,cv=document.createElement(
  for(let p=0,off=0;off<buf.length;p++){const n=Math.min(1016,buf.length-off),pk=new Uint8Array(1023);pk.set([7,i,off+n>=buf.length?1:0,n&255,n>>8,p&255,p>>8]);pk.set(buf.subarray(off,off+n),7);await deck.dev.sendReport(2,pk);off+=n}}
 setInterval(()=>{const m=deck.m;if(!deck.dev||!m||!m.lcd)return;for(let i=0;i<m.k;i++){const [t,sub,bg]=sdState(deck.map[i]||'none'),sg=t+'|'+sub+'|'+bg;if(deck.sig[i]!==sg){deck.sig[i]=sg;deck.q=deck.q.then(()=>deckDraw(i,t,sub,bg)).catch(()=>{})}}},300);
 $('#sdBtn').onclick=()=>{sdUI();$('#sdd').showModal()};$('#sdConn').onclick=()=>sdConnect(false);
-$('#sdReset').onclick=()=>{if(!deck.m)return;deck.map=sdDefault(deck.m.k);localStorage.setItem('stagecue.deck',JSON.stringify(deck.map));deck.sig=[];sdUI()};
+$('#sdReset').onclick=()=>{if(!deck.m)return;deck.map=sdDefault(deck.m.k);try{localStorage.setItem('stagecue.deck',JSON.stringify(deck.map))}catch(e){};deck.sig=[];sdUI()};
 setTimeout(()=>sdConnect(true),600);
 /* ---------- undo / redo, cue sheet, thumbnails ---------- */
 let hist=[],hi=-1;
@@ -673,9 +692,7 @@ $('#first').onclick=()=>jump(0);$('#last').onclick=()=>jump(S.cues.length-1);
 $('#loop').onclick=()=>{S.prefs.loop=!S.prefs.loop;ui()};$('#trOn').onclick=()=>{S.prefs.tr=!S.prefs.tr;ui()};
 $('#panic').onclick=panic;
 $('#fader').oninput=e=>{S.fader=+e.target.value;applyOpacity()};
-$('#eye').onclick=e=>{const v=S.fader>0.5?0:1;const f=$('#fader');
- if(e.altKey){S.prefs.fade=S.prefs.fade;$('#stage').style.transitionDuration='0s'}else applyOpacity();
- S.fader=v;f.value=v;applyOpacity()};
+$('#eye').onclick=e=>{const v=S.fader>0.5?0:1,f=$('#fader');S.fader=v;f.value=v;applyOpacity();if(e.altKey)$('#stage').style.transitionDuration='0s'};
 $('#tgL').onclick=e=>{const l=$('#left');l.style.display=l.style.display==='none'?'':'none';e.target.classList.toggle('on')};
 $('#tgR').onclick=e=>{const l=$('#right');l.style.display=l.style.display==='none'?'':'none';e.target.classList.toggle('on')};
 $('#ph').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width)};
@@ -702,5 +719,11 @@ addEventListener('resize',drawWF);
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b&&!b.closest('dialog'))b.blur()},true);
 addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 addEventListener('drop',e=>{if(e.defaultPrevented)return;if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}});
+screenSel();sizeScreen();
+$('#vsel').onchange=e=>{S.vs=+e.target.value;sizeScreen()};
+if(window.ResizeObserver)new ResizeObserver(sizeScreen).observe($('#prevwrap'));
+addEventListener('resize',sizeScreen);document.addEventListener('fullscreenchange',()=>setTimeout(sizeScreen,60));
 render();requestAnimationFrame(t=>{S.last=t;loop(t)});runSplash();
-</script></body></html>
+
+</script>
+</body></html>
