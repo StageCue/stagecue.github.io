@@ -47,7 +47,9 @@ input,select{background:var(--bg);border:1px solid var(--ln);border-radius:5px;p
 .layer{position:absolute;inset:0;display:grid;place-items:center;transition:opacity 1s linear}
 .layer>*{max-width:100%;max-height:100%}
 #ov{position:absolute;left:10px;bottom:8px;font:600 15px ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none;display:none}
+.cue{content-visibility:auto;contain-intrinsic-size:auto 42px}
 #ov.show{display:block}
+#opi b.low{background:#c8180c;color:#fff}#trow #goBtn{min-width:64px;background:linear-gradient(#2fa844,#1b6b2b);color:#fff}
 #ph{background:var(--p);border:1px solid var(--ln);border-radius:8px;height:92px;position:relative;cursor:pointer}
 #ph canvas{width:100%;height:100%;display:block}
 #right{width:270px;background:var(--p);border-left:1px solid var(--ln);overflow:auto;padding:10px}
@@ -239,8 +241,8 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
 <button id="prefBtn">Playlist Preferences</button>
 <button id="ovBtn" class="on">Overlays</button>
 <button id="outBtn">Output windows…</button><button id="fsBtn">Fullscreen preview</button>
-<button id="stopBtn" style="background:#d33;color:#fff">■ Stop</button><button id="blkBtn">Black</button><button id="frzBtn">Freeze</button><button id="tstBtn">Test pattern</button><button id="clrBtn">Color</button><button id="dupBtn">Duplicate cue</button>
-<input id="showName" value="Untitled show" style="width:130px" title="Show name"><button id="newBtn">New show</button><button id="openBtn">Open show</button><button id="saveBtn">Save show</button><button id="relBtn">Relink media</button>
+<button id="stopBtn" style="background:#d33;color:#fff">■ Stop</button><button id="blkBtn">Black</button><button id="frzBtn">Freeze</button><button id="tstBtn">Test pattern</button><button id="clrBtn">Color</button><button id="lockBtn" title="Show lock: block editing">Lock</button><button id="dupBtn">Duplicate cue</button>
+<input id="showName" value="Untitled show" style="width:130px" title="Show name"><button id="newBtn">New show</button><button id="openBtn">Open show</button><button id="saveBtn">Save show</button><button id="relBtn">Relink media</button><button id="chkBtn" title="Test that every cue will load">Check show</button>
 <input id="pfile" type="file" accept=".json" hidden><input id="rfile" type="file" multiple hidden><input id="clrIn" type="color" value="#2255ff" hidden>
 <button id="undoBtn" title="Undo (Ctrl+Z)">Undo</button><button id="redoBtn" title="Redo (Ctrl+Shift+Z)">Redo</button><button id="csvBtn" title="Export cue sheet as CSV">Cue sheet</button>
 <button id="wallBtn">Video wall</button><button id="bcBtn">Broadcast</button><button id="sdBtn">Stream Deck</button>
@@ -254,7 +256,7 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
    <div id="trow">
     <button id="first" title="First (Alt+↑)">⏮</button><button id="prev" title="Previous (Cmd+↑)">◀◀</button>
     <button id="play" title="Play/Pause (Space)">▶</button>
-    <button id="nextb" title="Next (Cmd+↓)">▶▶</button><button id="last" title="Last (Alt+↓)">⏭</button>
+    <button id="goBtn" title="GO (G)">GO</button><button id="nextb" title="Next (Cmd+↓)">▶▶</button><button id="last" title="Last (Alt+↓)">⏭</button>
     <button id="loop" title="Loop Playlist">⟳ Loop</button><button id="trOn" title="Transition on Play Selected / Jump">⇄ Trans</button>
     <button id="panic" title="Panic (Cmd+Esc)">PANIC</button>
    </div>
@@ -319,6 +321,7 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="wlAll">Open all outputs</button><button id="wlDisp">Open on detected displays</button><button id="wlTst">Alignment pattern</button></div>
 <p class="sub">Screens are numbered left to right, top to bottom. X / Y place each screen on the canvas (edit them for any layout), Rotate suits portrait panels. Use bezel gap to hide video behind LCD frames. Drag each output window to its display and double-click it for fullscreen, or use “Open on detected displays” in Chrome / Edge. Layout is saved with the show.</p>
 <p style="text-align:right;margin-bottom:0"><button onclick="this.closest('dialog').close()" class="on">Close</button></p></dialog>
+<dialog id="chkd"><h3 style="margin-top:0">Pre-show check</h3><p class="sub" id="chkSt" aria-live="polite"></p><div id="chkList" style="max-height:50vh;overflow:auto"></div><p style="text-align:right;margin-bottom:0"><button onclick="this.closest('dialog').close()" class="on">Close</button></p></dialog>
 <dialog id="outd"><h3 style="margin-top:0">Output windows</h3><div id="outl"></div>
 <p><button id="outNew" class="on">Open new output window</button> <button id="outDet">Detect screens</button></p>
 <p style="color:var(--mu);font-size:11px;line-height:1.5">Each output is its own browser window showing the program picture. Drag it to another display, then <b>double-click</b> it (or press <b>F</b> in it) for fullscreen on that display. “Detect screens” (Chrome/Edge, asks permission) lists your displays so a window can open directly on one. Open as many outputs as you like; allow pop-ups for this page.</p>
@@ -326,7 +329,7 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:none}
 <dialog id="prefs"><h3 style="margin-top:0">Playlist Preferences</h3><div class="g" id="pg"></div>
 <p style="text-align:right;margin-bottom:0"><button id="pclose" class="on">Done</button></p></dialog>
 <dialog id="help"><h3 style="margin-top:0">Shortcuts</h3><div style="line-height:1.9">
-<b>Space</b> Play / Pause<br><b>S</b> Stop · <b>N / P</b> Next / Previous · <b>L</b> Loop cue · <b>F</b> Fullscreen output · <b>← / →</b> Seek ±5 s<br><b>Enter</b> Play Selected Cue<br><b>Shift+Enter</b> Jump to Selected<br>
+<b>Space</b> Play / Pause<br><b>G</b> GO (start standby cue, or play the next one) · <b>Shift+Esc</b> Panic<br><b>S</b> Stop · <b>N / P</b> Next / Previous · <b>L</b> Loop cue · <b>F</b> Fullscreen output · <b>← / →</b> Seek ±5 s<br><b>Enter</b> Play Selected Cue<br><b>Shift+Enter</b> Jump to Selected<br>
 <b>Cmd/Ctrl+↓ / ↑</b> Jump next / previous<br><b>Alt+↑ / ↓</b> Jump first / last<br>
 <b>Cmd/Ctrl+Esc</b> Panic<br><b>Cmd/Ctrl+U</b> Expand/collapse selected<br><b>Cmd/Ctrl+Z</b> Undo (+Shift: Redo) · <b>D</b> Duplicate · <b>A</b> Select all · <b>S</b> Save<br><b>Delete</b> Remove selected (not while playing)<br>
 <b>Double-click</b> a cue to jump to it<br><b>Drag</b> cues to reorder; drop files on the playlist to add</div>
@@ -339,30 +342,32 @@ const fpsN=()=>Math.round(S.prefs.fps);
 const fmt=(sec,off=0)=>{const F=fpsN();let t=Math.floor(Math.max(0,sec)*F+1e-6)+off;const f=t%F;t=(t-f)/F;
  const p=n=>String(n).padStart(2,'0');return `${p(Math.floor(t/3600))}:${p(Math.floor(t/60)%60)}:${p(t%60)}:${p(f)}`};
 const parseTC=s=>{const a=s.split(':').map(Number);if(a.length!==4||a.some(isNaN))return 0;return ((a[0]*3600+a[1]*60+a[2])*fpsN()+a[3])};
+const normTC=v=>/^\d{1,2}(:\d{1,2}){3}$/.test(String(v).trim())?String(v).trim().split(':').map(x=>x.padStart(2,'0')).join(':'):null;
 const dur=c=>c.dur;
 const starts=()=>{let t=0;return S.cues.map(c=>{const s=t;t+=c.dur;return s})};
 const total=()=>S.cues.reduce((a,c)=>a+c.dur,0);
 const cur=()=>S.cues[S.cur];
 
 /* ---------- adding cues ---------- */
-async function addFiles(files){for(const f of [...files])await new Promise(res=>{setTimeout(res,8000);
+async function addFiles(files){if(lock){warn('Show is locked');return}for(const f of [...files])await new Promise(res=>{setTimeout(res,8000);
  const type=f.type.startsWith('video')?'video':f.type.startsWith('audio')?'audio':f.type.startsWith('image')?'image':null;if(!type){warn('Unsupported file type: '+f.name+' (video, audio and images only)');res();return}
  const url=URL.createObjectURL(f);const c={fid:'f'+Date.now()+Math.random(),fname:f.name,size:f.size,id:++S.id,name:f.name.replace(/\.[^.]+$/,''),type,url,dur:S.prefs.still,fade:S.prefs.fade,
   b:1,ct:1,sat:1,hue:0,vol:1,open:false,peaks:null,thumb:type==='image'?url:null};
  idbPut(c.fid,f);if(type==='image'){push(c);res();return}
  const m=document.createElement(type);m.preload='metadata';m.src=url;
- m.onloadedmetadata=()=>{c.dur=m.duration||S.prefs.still;c.w=m.videoWidth;c.h=m.videoHeight;push(c);peaks(f,c);res();if(type==='video')vthumb(url).then(t=>{if(t){c.thumb=t;render()}})};
+ m.onloadedmetadata=()=>{c.dur=isFinite(m.duration)&&m.duration||S.prefs.still;c.w=m.videoWidth;c.h=m.videoHeight;free(m);push(c);peaks(f,c);res();if(type==='video')vthumb(url).then(t=>{if(t){c.thumb=t;render()}})};
  m.onerror=()=>{URL.revokeObjectURL(url);warn('Unsupported format or codec: '+f.name);res()}})}
 const CD={desc:'',notes:'',tag:'',inp:0,outp:0,loop:false,loopN:0,speed:1,mute:false,hold:true,auto:true,delay:0,fin:0,fout:0,x:0,y:0,scale:1,rot:0,op:1,fh:false,fv:false,gray:0,blur:0,fit:'contain'};
 S.tok=0;S.loopsDone=0;let blk=false,frz=false,tst=false,clr=null,cdT=null,pvEl=null,ac=null,an=[],saveT;
-const recalc=c=>{if(c.type!=='image')c.dur=Math.max(.1,(c.outp||c.mdur)-c.inp)};
+const recalc=c=>{if(c.type!=='image'){c.inp=Math.max(0,Math.min(c.inp,c.mdur-.1));c.dur=Math.max(.1,Math.min(c.outp||c.mdur,c.mdur)-c.inp)}};
 const warn=m=>{$('#warn').textContent=m?'⚠ '+m:''};$('#warn').onclick=()=>warn('');
 const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 function push(c){S.ready=true;for(const k in CD)if(!(k in c))c[k]=CD[k];c.mdur=c.dur;S.cues.push(c);if(S.cur<0){S.cur=0;S.pos=0;mount(false)}render()}
-async function peaks(f,c){try{const ctx=new (window.AudioContext||window.webkitAudioContext)();
+let dctx,pq=Promise.resolve();const peaks=(f,c)=>pq=pq.then(()=>decode(f,c));
+async function decode(f,c){try{if(f.size>2e8)return;const ctx=dctx=dctx||new OfflineAudioContext(1,1,44100);
  const buf=await ctx.decodeAudioData(await f.arrayBuffer());const d=buf.getChannelData(0),n=400,step=Math.floor(d.length/n)||1;
  c.peaks=Array.from({length:n},(_,i)=>{let m=0;for(let j=0;j<step;j+=Math.max(1,step>>4))m=Math.max(m,Math.abs(d[i*step+j]||0));return m});
- ctx.close();drawWF()}catch(e){}}
+ drawWF()}catch(e){}}
 function demo(){const cols=[['#e63946','#f4a261'],['#2a9d8f','#264653'],['#7b2cbf','#c77dff']];
  cols.forEach((g,i)=>{const cv=document.createElement('canvas');cv.width=1280;cv.height=720;const x=cv.getContext('2d');
   const gr=x.createLinearGradient(0,0,1280,720);gr.addColorStop(0,g[0]);gr.addColorStop(1,g[1]);x.fillStyle=gr;x.fillRect(0,0,1280,720);
@@ -371,6 +376,7 @@ function demo(){const cols=[['#e63946','#f4a261'],['#2a9d8f','#264653'],['#7b2cb
 
 /* ---------- stage / playback ---------- */
 let curEl=null;
+const free=m=>{if(!m)return;m.onerror=null;m.pause();if(m._src)m._src.disconnect();m.removeAttribute('src');m.load()};
 const filt=(c,k=PK)=>`brightness(${c.b}) contrast(${c.ct}) saturate(${c.sat}) hue-rotate(${c.hue}deg) grayscale(${c.gray||0}) blur(${(c.blur||0)*k}px)`;
 function fxEl(el,c){el.style.filter=filt(c);el.style.transform=`translate(${c.x}%,${c.y}%) rotate(${c.rot}deg) scale(${c.scale*(c.fh?-1:1)},${c.scale*(c.fv?-1:1)})`;el.style.opacity=c.op;el.style.maxWidth=el.style.maxHeight='none';
  if(c.fit==='none'){const nw=el.videoWidth||el.naturalWidth,nh=el.videoHeight||el.naturalHeight;el.style.objectFit='fill';
@@ -387,47 +393,58 @@ function atEnd(){const c=cur();S.loopsDone++;
  pauseEl();S.pos=c.dur;if(!c.hold){S.panicked=true;applyOpacity()}S.playing=false;ui()}
 function stopAll(){pause();S.pos=0;const c=cur();if(curEl&&c)curEl.currentTime=c.inp;S.panicked=true;applyOpacity();S.loopsDone=0;ui()}
 function nudge(d){const c=cur();if(c)seek(Math.max(0,Math.min(1,(S.pos+d)/c.dur)))}
-function toggleLoopCue(){const c=cur()||S.cues.find(x=>S.sel.has(x.id));if(c){c.loop=!c.loop;inspector();saveSoon()}}
-function dupSel(){const cc=cur();S.cues.filter(c=>S.sel.has(c.id)).forEach(c=>{S.cues.splice(S.cues.indexOf(c)+1,0,{...c,id:++S.id,name:c.name+' copy'})});S.cur=cc?S.cues.indexOf(cc):S.cur;render()}
+function toggleLoopCue(){if(lock)return;const c=cur()||S.cues.find(x=>S.sel.has(x.id));if(c){c.loop=!c.loop;inspector();saveSoon()}}
+function dupSel(){if(lock)return;const cc=cur();S.cues.filter(c=>S.sel.has(c.id)).forEach(c=>{S.cues.splice(S.cues.indexOf(c)+1,0,{...c,id:++S.id,name:c.name+' copy'})});S.cur=cc?S.cues.indexOf(cc):S.cur;render()}
 function opUI(){const c=cur(),n=S.cues[S.cur+1];$('#prevwrap').classList.toggle('pgm',!!(S.playing&&!S.panicked));$('#nowN').textContent=c?(S.cur+1)+'. '+c.name:'—';$('#nxtN').textContent=n?(S.cur+2)+'. '+n.name:'—';
- $('#el').textContent=fmt(S.pos);$('#rem').textContent=fmt(c?c.dur-S.pos:0);$('#stt').textContent=!c?'IDLE':S.panicked?'STOPPED':frz?'FROZEN':S.playing?'PLAYING':'PAUSED';
+ $('#el').textContent=fmt(S.pos);$('#rem').textContent=fmt(c?c.dur-S.pos:0);$('#rem').classList.toggle('low',!!(S.playing&&c&&c.dur>10&&c.dur-S.pos<=10));$('#stt').textContent=!c?'IDLE':S.panicked?'STOPPED':frz?'FROZEN':S.playing?'PLAYING':'PAUSED';
  $('#outs').textContent=blk?'BLACK':tst?'TEST PATTERN':clr?'COLOR':cdT?'COUNTDOWN':'LIVE';if(outs.some(o=>o.w.closed))outs=outs.filter(o=>!o.w.closed);$('#outs').textContent+=' · '+outs.length+'/'+S.screens.length+' output window(s)'}
 function ovl(){[['blkBtn',blk],['frzBtn',frz],['tstBtn',tst],['clrBtn',!!clr]].forEach(([i,v])=>$('#'+i).classList.toggle('on',v));$('#oBlk').className=blk?'show':'';$('#oTst').className=tst?'show':'';$('#oClr').className=clr?'show':'';$('#oClr').style.background=clr||'';$('#oCd').className=cdT?'show':''}
-function pvUpdate(){const c=S.cues.find(x=>S.sel.has(x.id)),b=$('#pvm');b.innerHTML='';pvEl=null;if(!c||c.missing||!c.url)return;
+function pvUpdate(){const c=S.cues.find(x=>S.sel.has(x.id)),b=$('#pvm'),k=c&&!c.missing&&c.url?[c.id,c.url.slice(-24),c.inp,filt(c)].join():'';if(k===pvK)return;pvK=k;if(pvEl?.pause)free(pvEl);b.innerHTML='';pvEl=null;if(!k)return;
  const e=c.type==='image'?new Image():document.createElement(c.type);e.src=c.url;if(c.type==='audio'){b.textContent='♫ '+c.name}else{e.muted=true;e.style.cssText='width:100%;height:100%;object-fit:contain;filter:'+filt(c);if(c.type==='video')e.onloadedmetadata=()=>{e.currentTime=c.inp};b.append(e)}pvEl=e}
 /* project storage: media blobs in IndexedDB, cues/settings in JSON + localStorage autosave */
 const DB=new Promise((res,rej)=>{const r=indexedDB.open('mittiweb',1);r.onupgradeneeded=()=>r.result.createObjectStore('b');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const idb=(m,f)=>DB.then(d=>new Promise((res,rej)=>{const t=d.transaction('b',m),q=f(t.objectStore('b'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error)}));
-const idbPut=(k,v)=>idb('readwrite',s=>s.put(v,k)).catch(()=>{}),idbGet=k=>idb('readonly',s=>s.get(k)).catch(()=>null);
+const idbPut=(k,v)=>idb('readwrite',s=>s.put(v,k)).catch(()=>warn('Media could not be stored; you will need to relink after reload')),idbGet=k=>idb('readonly',s=>s.get(k)).catch(()=>null);
 function serial(){return{app:'mitti-web',v:2,name:$('#showName').value,created:S.created||(S.created=new Date().toISOString()),modified:new Date().toISOString(),prefs:S.prefs,screens:S.screens,wall:S.wall,cues:S.cues.map(c=>{const d={...c};delete d.peaks;delete d.missing;if(d.fid)d.url=d.thumb=null;return d})}}
 function saveSoon(){if(!S.ready)return;clearTimeout(saveT);saveT=setTimeout(()=>{try{snap();localStorage.setItem('mittiweb.last',JSON.stringify(serial()));S.savedAt=new Date()}catch(e){warn('Autosave failed (storage full?)')}},400)}
-async function loadShow(p){if(!p||p.app!=='mitti-web')throw new Error('not a Mitti Web show file');S.ready=true;S.panicked=false;pause();S.cues=[];S.sel.clear();S.cur=-1;S.pos=0;Object.assign(S.prefs,p.prefs||{});$('#showName').value=p.name||'Untitled show';S.screens=p.screens&&p.screens.length?p.screens:[{name:'Screen 1',w:1920,h:1080}];wallLoad(p.wall);outs.forEach(o=>{try{o.w.close()}catch(e){}});outs=[];S.created=p.created;let miss=0;
+const num=(v,d,a=-1e9,b=1e9)=>v!=null&&Number.isFinite(+v)?Math.max(a,Math.min(b,+v)):d;
+const like=(def,src)=>{const o={};for(const k in def){const d=def[k],v=src?.[k];o[k]=v==null?d:typeof d==='number'?num(v,d):typeof d==='boolean'?!!v:String(v)}return o};
+const img=u=>/^data:image\/[\w.+-]+;base64,[\w+\/=]*$/.test(u)?u:null;
+function clean(p){const ids=new Set();let n=0;const cues=p.cues.filter(c=>c&&typeof c==='object').map(c=>{const o=like({...CD,name:'Cue',fname:'',fid:'',size:0,w:0,h:0,dur:5,fade:1,b:1,ct:1,sat:1,hue:0,vol:1,open:false},c);
+ o.type=['video','audio','image'].includes(c.type)?c.type:'image';o.dur=Math.max(.1,o.dur);o.mdur=num(c.mdur,o.dur,.1);o.vol=num(o.vol,1,0,1);o.speed=num(o.speed,1,.25,2);o.tag=/^#[0-9a-f]{6}$/i.test(o.tag)?o.tag:'';o.url=img(c.url);o.thumb=img(c.thumb);o.peaks=null;
+ let id=Math.floor(num(c.id,0,0));if(!id||ids.has(id))id=1e6+ ++n;ids.add(id);o.id=id;return o});
+ const prefs=like(S.prefs,p.prefs);prefs.start=normTC(prefs.start)||'00:00:00:00';prefs.fps=num(prefs.fps,25,1,120);
+ const screens=(Array.isArray(p.screens)?p.screens:[]).map((x,i)=>({name:'Screen '+(i+1),w:num(x?.w,1920,64,8192),h:num(x?.h,1080,64,8192)}));
+ const w=p.wall&&like(wdef(),p.wall);if(w){w.tiles=(Array.isArray(p.wall.tiles)?p.wall.tiles:[]).map(t=>like({x:0,y:0,rot:0,fl:false},t))}
+ return{...p,cues,prefs,screens,wall:w}}
+let lq=Promise.resolve();const loadShow=p=>lq=lq.catch(()=>{}).then(()=>load(p));
+async function load(p){if(!p||p.app!=='mitti-web'||!Array.isArray(p.cues))throw new Error('not a StageCue show file');p=clean(p);S.ready=true;S.panicked=false;pause();S.cues=[];S.sel.clear();S.cur=-1;S.pos=0;Object.assign(S.prefs,p.prefs||{});$('#showName').value=p.name||'Untitled show';S.screens=p.screens&&p.screens.length?p.screens:[{name:'Screen 1',w:1920,h:1080}];wallLoad(p.wall);outs.forEach(o=>{try{o.w.close()}catch(e){}});outs=[];S.created=p.created;let miss=0;
  for(const c of p.cues){for(const k in CD)if(!(k in c))c[k]=CD[k];if(c.fid){const b=await idbGet(c.fid);if(b){c.url=URL.createObjectURL(b);if(c.type==='image')c.thumb=c.url;peaks(b,c);if(c.type==='video')vthumb(c.url).then(t=>{if(t){c.thumb=t;render()}})}else{c.missing=true;miss++}}S.cues.push(c)}
  S.id=Math.max(S.id,0,...S.cues.map(c=>c.id));if(S.cues.length)S.cur=0;mount(false);render();hist=[];hi=-1;snap();warn(miss?miss+' media file(s) missing — use Relink media':'')}
 function mount(xfade){const c=cur(),st=$('#stage'),old=[...st.children];
  const L=document.createElement('div');L.className='layer';let el;
- if(!c||c.missing||!c.url){if(c)warn('Media missing for "'+c.name+'": use Relink media');curEl=null;old.forEach(o=>o.remove());return}
+ if(!c||c.missing||!c.url){if(c)warn('Media missing for "'+c.name+'": use Relink media');curEl=null;old.forEach(o=>{free(o.querySelector('video,audio'));o.remove()});return}
  if(c.type==='image'){el=new Image();el.src=c.url}
  else{el=document.createElement(c.type);el.src=c.url;el.playsInline=true;el.volume=Math.min(1,c.vol);el.preload='auto';
   if(c.type==='audio'){const a=document.createElement('div');a.textContent='♫ '+c.name;a.style.cssText='font-size:28px;color:#888';L.append(a)}}
  fxEl(el,c);L._c=c;L.append(el);if(el.tagName!=='IMG'){el.playbackRate=c.speed;el.muted=c.mute;el.onerror=()=>warn('Media error: "'+c.name+'" cannot be played by this browser');meter(el)}
  const f=xfade?c.fade:0;L.style.transitionDuration=f+'s';L.style.opacity=f?0:1;st.append(L);
  if(f)requestAnimationFrame(()=>requestAnimationFrame(()=>L.style.opacity=1));
- old.forEach(o=>{o.style.transitionDuration=f+'s';o.style.opacity=0;const v=o.querySelector('video,audio');setTimeout(()=>{if(v)v.pause();o.remove()},f*1000+60)});
- curEl=c.type==='image'?null:el;if(curEl){curEl.onloadedmetadata=()=>{if(S.pos<=0.05)curEl.currentTime=c.inp};curEl.currentTime=c.inp}
+ old.forEach(o=>{o.style.transitionDuration=f+'s';o.style.opacity=0;const v=o.querySelector('video,audio');setTimeout(()=>{free(v);o.remove()},f*1000+60)});
+ curEl=c.type==='image'?null:el;if(curEl){el.onloadedmetadata=()=>{if(S.pos<=.05)el.currentTime=c.inp};curEl.currentTime=c.inp}
  applyOpacity()}
 function applyOpacity(){const s=$('#stage');s.style.transitionDuration=S.prefs.fade+'s';s.style.opacity=S.panicked?0:S.fader}
-function go(i,play,xfade){if(i<0||i>=S.cues.length)return;S.cur=i;S.pos=0;mount(xfade&&S.prefs.tr);S.last=performance.now();
+function go(i,play,xfade){if(i<0||i>=S.cues.length)return;S.tok++;S.cur=i;S.pos=0;mount(xfade&&S.prefs.tr);S.last=performance.now();
  if(play)start();else{pauseEl();S.playing=false}render()}
-function start(){if(S.cur<0&&S.cues.length)go(0,false);if(S.cur<0)return;S.panicked=false;frz=false;ovl();applyOpacity();S.playing=true;S.last=performance.now();if(ac&&ac.state==='suspended')ac.resume();if(curEl){curEl.currentTime=S.pos+cur().inp;curEl.play().catch(()=>{})}ui()}
+function start(){if(S.cur<0&&S.cues.length)go(0,false);if(S.cur<0)return;S.tok++;if(S.pos>=cur().dur-.05)S.pos=0;S.panicked=false;frz=false;ovl();applyOpacity();S.playing=true;S.last=performance.now();if(ac&&ac.state==='suspended')ac.resume();if(curEl){curEl.currentTime=S.pos+cur().inp;curEl.play().catch(()=>{})}ui()}
 function pauseEl(){if(curEl)curEl.pause()}
 function pause(){S.tok++;S.playing=false;pauseEl();ui()}
 function toggle(){S.playing?pause():start()}
 function nextAuto(){if(S.cur<S.cues.length-1)go(S.cur+1,true,false);else if(S.prefs.loop)go(0,true,false);else{S.playing=false;S.pos=cur().dur;pauseEl();ui()}}
 function jump(i){go(Math.max(0,Math.min(S.cues.length-1,i)),S.prefs.jump==='trigger',true)}
 function playSel(){const i=[...S.sel].map(id=>S.cues.findIndex(c=>c.id===id)).sort((a,b)=>a-b)[0];go(i>=0?i:Math.max(S.cur,0),true,true)}
-function panic(){if(S.cur<0)return;S.panicked=true;applyOpacity();const m=S.prefs.panic;
- setTimeout(()=>{pause();if(m==='rewind'){S.pos=0;if(curEl)curEl.currentTime=0}
+function panic(){if(S.cur<0)return;S.panicked=true;applyOpacity();const m=S.prefs.panic,tok=++S.tok;
+ setTimeout(()=>{if(tok!==S.tok)return;pause();if(m==='rewind'){S.pos=0;if(curEl)curEl.currentTime=0}
   if(m==='next'&&S.cur<S.cues.length-1){go(S.cur+1,false,false);S.panicked=true;applyOpacity()}ui()},S.prefs.fade*1000)}
 function seek(r){const c=cur();if(!c)return;S.pos=r*c.dur;if(curEl)curEl.currentTime=S.pos+c.inp;ui()}
 function step(now){const dt=(now-S.last)/1000;S.last=now;const c=cur();
@@ -438,21 +455,24 @@ let lastRaf=0;function loop(now){lastRaf=performance.now();step(now);requestAnim
 try{const tk=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'],{type:'text/javascript'})));tk.onmessage=()=>{const n=performance.now();if(n-lastRaf>200)step(n)}}catch(e){}
 
 /* ---------- UI ---------- */
+const rowEls=new WeakMap();let barEl=null,pvK='';
 function ui(){const c=cur(),st=starts()[S.cur]||0,off=parseTC(S.prefs.start);
  $('#tc').textContent=fmt(st+S.pos,off);$('#play').textContent=S.playing?'⏸':'▶';
  $('#odot').className='dot'+(S.playing&&!S.panicked?' live':'');
  $('#otxt').textContent=!c?'Output: idle':S.panicked?'Output: killed':S.playing?'Output: live':'Output: paused';
  $('#cnt').textContent=S.cues.length+' cues · '+fmt(total())+(S.savedAt?' · saved '+S.savedAt.toLocaleTimeString():'');
  const ov=$('#ov');ov.className=S.overlay&&c?'show':'';if(c)ov.textContent=`${c.name}  ▸ ${fmt(c.dur-S.pos)}`;
- document.querySelectorAll('.cue').forEach(e=>{const b=e.querySelector('.bar');const cc=c&&e.dataset.id==c.id?c:null;
-  if(b)b.style.width=(cc===c?Math.min(100,S.pos/cc.dur*100):0)+'%'});
- const e=!S.cues.length;['first','prev','play','nextb','last','panic','loop','trOn'].forEach(i=>$('#'+i).disabled=e);
+ const b=c&&rowEls.get(c)?.lastElementChild;if(barEl&&barEl!==b)barEl.style.width='0%';if(b)b.style.width=Math.min(100,S.pos/c.dur*100)+'%';barEl=b;
+ const e=!S.cues.length;['goBtn','first','prev','play','nextb','last','panic','loop','trOn'].forEach(i=>$('#'+i).disabled=e);
  $('#loop').classList.toggle('on',S.prefs.loop);$('#trOn').classList.toggle('on',S.prefs.tr);
  $('#addBtn').disabled=S.playing;drawWF();opUI()}
-function render(){const L=$('#list'),st=starts(),off=parseTC(S.prefs.start);L.innerHTML='';
+function render(keep){const L=$('#list'),st=starts(),off=parseTC(S.prefs.start);
  if(!S.cues.length){L.innerHTML='<div id="empty"><b>Playlist is empty</b><br>Drag &amp; drop video, still image or audio files here,<br>or use “Add files…”.<br><br><button id="demoBtn">Add demo cues</button></div>';
   $('#demoBtn').onclick=demo}
- S.cues.forEach((c,i)=>{const d=document.createElement('div');d.className='cue'+(S.sel.has(c.id)?' sel':'')+(i===S.cur?' cur':'');d.dataset.id=c.id;d.draggable=true;if(c.tag)d.style.borderLeft='5px solid '+c.tag;if(!(c.name.toLowerCase().includes(($('#q').value||'').toLowerCase())&&(!$('#flt').value||c.type===$('#flt').value)))d.style.display='none';
+ const q=($('#q').value||'').toLowerCase(),ft=$('#flt').value;
+ const show=(d,c,i)=>{d.classList.toggle('sel',S.sel.has(c.id));d.classList.toggle('cur',i===S.cur);d.style.display=c.name.toLowerCase().includes(q)&&(!ft||c.type===ft)?'':'none';if(L.children[i]!==d)L.insertBefore(d,L.children[i]||null)};
+ S.cues.forEach((c,i)=>{const sig=[i,c.name,c.open,c.tag,c.thumb?.slice(-24),c.dur,st[i],off,S.prefs.fps,c.w,c.h,c.size,c.missing,c.desc,c.type].join('\u0001');let d=rowEls.get(c);if(d&&d._sig===sig)return show(d,c,i);
+  d?.remove();d=document.createElement('div');d._sig=sig;rowEls.set(c,d);d.className='cue';d.dataset.id=c.id;d.draggable=true;if(c.tag)d.style.borderLeft='5px solid '+c.tag;
   d.innerHTML=`<div class="ch"><span class="tri">${c.open?'▾':'▸'}</span><div class="th" style="${c.thumb?`background-image:url(${esc(c.thumb)})`:''}">${c.thumb?'':c.type==='video'?'▶':'♫'}</div>
   <span class="nm"></span><span class="mt">${fmt(c.dur)}<br>${fmt(st[i],off)}</span></div>${c.open?`<div class="cb">Type: ${esc(c.type)} · ${fmt(c.dur)}${c.w?` · ${c.w}×${c.h}`:''}${c.size?` · ${(c.size/1048576).toFixed(1)} MB`:''}${c.missing?' · MISSING':''}${c.desc?' · '+esc(c.desc):''}</div>`:''}<div class="bar"></div>`;
   d.querySelector('.nm').textContent=(i+1)+'. '+c.name;
@@ -463,10 +483,11 @@ function render(){const L=$('#list'),st=starts(),off=parseTC(S.prefs.start);L.in
   d.ondblclick=()=>jump(i);
   d.ondragstart=e=>{e.dataTransfer.setData('cue',c.id)};
   d.ondragover=e=>{if(e.dataTransfer.types.includes('cue')){e.preventDefault()}};
-  d.ondrop=e=>{const id=+e.dataTransfer.getData('cue');if(!id)return;e.preventDefault();e.stopPropagation();
+  d.ondrop=e=>{const id=+e.dataTransfer.getData('cue');if(lock||!id)return;e.preventDefault();e.stopPropagation();
    const curC=cur(),m=S.cues.findIndex(x=>x.id===id),[x]=S.cues.splice(m,1);S.cues.splice(S.cues.findIndex(y=>y.id===c.id)+(m<i?1:0),0,x);S.cur=S.cues.indexOf(curC);render()};
-  L.append(d)});
- inspector();ui();drawWF();pvUpdate();saveSoon()}
+  show(d,c,i)});
+ if(S.cues.length)while(L.children.length>S.cues.length)L.lastChild.remove();
+ keep||inspector();ui();drawWF();pvUpdate();saveSoon()}
 function inspector(){const box=$('#insp'),sel=S.cues.filter(c=>S.sel.has(c.id));
  if(!sel.length){box.innerHTML='<p style="color:var(--mu)">Select a cue to edit its settings.<br>Multiple cues can be edited together.</p>';return}
  const c=sel[0],av=c.type!=='image';
@@ -485,15 +506,15 @@ function inspector(){const box=$('#insp'),sel=S.cues.filter(c=>S.sel.has(c.id));
  +`<div class="f"><label>Fit</label><select data-k="fit">${[['contain','Fit'],['cover','Fill'],['fill','Stretch'],['none','Native']].map(([v,t])=>`<option value="${v}" ${c.fit===v?'selected':''}>${t}</option>`).join('')}</select></div>`
  +`<div class="f"><label>Notes</label><textarea data-k="notes" rows="3" style="width:100%;background:var(--bg);color:inherit;border:1px solid var(--ln);border-radius:5px">${esc(c.notes)}</textarea></div>`
  +'<button id="rstFx">Reset effects</button> <button id="dupB">Duplicate</button> <button id="rm">Remove</button>';
- box.querySelectorAll('[data-k]').forEach(i=>i.oninput=()=>{const k=i.dataset.k,v=i.type==='checkbox'?i.checked:(i.type==='range'||i.type==='number')?+i.value:i.value;
+ box.querySelectorAll('[data-k]').forEach(i=>i.oninput=()=>{const k=i.dataset.k,nu=i.type==='range'||i.type==='number';if(nu&&i.value==='')return;const v=i.type==='checkbox'?i.checked:nu?Math.max(+i.min,Math.min(+i.max,+i.value)):i.value;
   sel.forEach(x=>{if(['inp','outp'].includes(k)&&x.type==='image')return;x[k]=v;if(['inp','outp'].includes(k))recalc(x)});
   if(i.type==='range')i.previousElementSibling.lastChild.textContent=(+v).toFixed(2);
-  if(['name','tag','inp','outp','dur','desc'].includes(k)){render();const q=$('#insp [data-k="'+k+'"]');if(q&&q.type!=='checkbox')q.focus()}else applyLive()});
+  applyLive();if(['name','tag','inp','outp','dur','desc'].includes(k))render(true)});
  $('#rstFx').onclick=()=>{sel.forEach(x=>Object.assign(x,{b:1,ct:1,sat:1,hue:0,op:1,gray:0,blur:0,x:0,y:0,scale:1,rot:0,fh:false,fv:false}));inspector();applyLive()};
  $('#dupB').onclick=dupSel;$('#rm').onclick=removeSel;
 }
 function applyLive(){const c=cur(),el=document.querySelector('#stage .layer:last-child>*:last-child');if(c&&el){fxEl(el,c);if(curEl){curEl.volume=Math.min(1,c.vol);curEl.muted=c.mute;curEl.playbackRate=c.speed}}saveSoon()}
-function removeSel(){if(S.playing)return;const c=cur();S.cues=S.cues.filter(x=>!S.sel.has(x.id));S.sel.clear();
+function removeSel(){if(lock||S.playing)return;const c=cur();S.cues=S.cues.filter(x=>!S.sel.has(x.id));S.sel.clear();
  S.cur=S.cues.indexOf(c);if(S.cur<0){S.cur=S.cues.length?0:-1;S.pos=0;mount(false)}render()}
 let wfK='';function drawWF(){const cv=$('#wf'),c0=cur(),k=(c0?c0.id:0)+'|'+S.pos.toFixed(2)+'|'+cv.clientWidth+'x'+cv.clientHeight+'|'+(c0&&c0.peaks?1:0)+'|'+(c0?c0.dur:0);if(k===wfK)return;wfK=k;const r=cv.getBoundingClientRect(),w=cv.width=r.width*devicePixelRatio,h=cv.height=r.height*devicePixelRatio;if(!w)return;
  const x=cv.getContext('2d'),c=cur();x.clearRect(0,0,w,h);if(!c){x.fillStyle='#888';x.font=14*devicePixelRatio+'px sans-serif';x.fillText('No current cue',12,24*devicePixelRatio);return}
@@ -505,7 +526,7 @@ let wfK='';function drawWF(){const cv=$('#wf'),c0=cur(),k=(c0?c0.id:0)+'|'+S.pos
 /* ---------- operator tools, project, wiring ---------- */
 $('#stopBtn').onclick=stopAll;$('#dupBtn').onclick=dupSel;$('#q').oninput=$('#flt').onchange=render;
 $('#blkBtn').onclick=()=>{blk=!blk;ovl()};$('#tstBtn').onclick=()=>{tst=!tst;ovl()};
-$('#frzBtn').onclick=()=>{frz=!frz;frz?pause():start();ovl()};
+$('#frzBtn').onclick=()=>{if(!frz){const was=S.playing;pause();frz=was?2:1}else{const go2=frz===2;frz=0;if(go2)start()}ovl();ui()};
 $('#clrBtn').onclick=()=>{if(clr){clr=null;ovl()}else $('#clrIn').click()};$('#clrIn').oninput=e=>{clr=e.target.value;ovl()};
 $('#estop').onclick=()=>{stopAll();blk=true;ovl();warn('EMERGENCY STOP: output black. Press Black to restore.')};
 $('#cdGo').onclick=()=>{if(cdT){clearInterval(cdT.i);cdT=null;ovl();return}const [m,s]=($('#cdIn').value||'0:0').split(':').map(Number);cdT={n:(m||0)*60+(s||0)};
@@ -704,20 +725,20 @@ setTimeout(()=>sdConnect(true),600);
 let hist=[],hi=-1;
 const hj=()=>JSON.stringify(S.cues,(k,v)=>k==='peaks'?undefined:v);
 function snap(){const j=hj();if(j===hist[hi])return;hist=hist.slice(0,hi+1);hist.push(j);if(hist.length>60)hist.shift();hi=hist.length-1}
-function undo(d){if(S.playing){warn('Pause playback to undo/redo');return}snap();const i=hi+d;if(i<0||i>=hist.length)return;hi=i;
+function undo(d){if(lock)return;if(S.playing){warn('Pause playback to undo/redo');return}snap();const i=hi+d;if(i<0||i>=hist.length)return;hi=i;
  const pk=new Map(S.cues.map(c=>[c.id,c.peaks])),cc=cur()?cur().id:0;S.cues=JSON.parse(hist[hi]);S.cues.forEach(c=>{c.peaks=pk.get(c.id)||null});
  S.cur=S.cues.findIndex(c=>c.id===cc);if(S.cur<0)S.cur=S.cues.length?0:-1;S.sel=new Set([...S.sel].filter(id=>S.cues.some(c=>c.id===id)));S.pos=0;mount(false);render()}
 function cueSheet(){const st=starts(),off=parseTC(S.prefs.start),q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"';
  const rows=[['#','Name','Type','Start TC','Duration','In','Out','Loop','Auto next','Delay','Description','Notes']].concat(S.cues.map((c,i)=>[i+1,c.name,c.type,fmt(st[i],off),fmt(c.dur),c.inp,c.outp||c.mdur,c.loop?(c.loopN||'inf'):'',c.auto?'yes':'no',c.delay,c.desc,c.notes]));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download=($('#showName').value||'show')+' cue sheet.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function vthumb(url){return new Promise(res=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=url;v.onloadeddata=()=>{v.currentTime=Math.min(.5,(v.duration||1)/3)};
- v.onseeked=()=>{try{const c=document.createElement('canvas');c.width=96;c.height=54;c.getContext('2d').drawImage(v,0,0,96,54);res(c.toDataURL('image/jpeg',.6))}catch(e){res('')}};v.onerror=()=>res('')})}
+ v.onseeked=()=>{try{const c=document.createElement('canvas');c.width=96;c.height=54;c.getContext('2d').drawImage(v,0,0,96,54);res(c.toDataURL('image/jpeg',.6))}catch(e){res('')}free(v)};v.onerror=()=>res('')})}
 $('#undoBtn').onclick=()=>undo(-1);$('#redoBtn').onclick=()=>undo(1);$('#csvBtn').onclick=cueSheet;
 /* ---------- StageCue toolbar grouping ---------- */
 (()=>{const m=$('#menu'),mk=(t,ids)=>{const g=document.createElement('div');g.className='grp';g.dataset.t=t;ids.forEach(i=>{const e=$('#'+i);if(e)g.append(e)});return g};
  const br=m.querySelector('b');br.className='brand';br.innerHTML='<i></i>StageCue';
  $('#addBtn').textContent='＋ Media';$('#dupBtn').textContent='Duplicate';$('#prefBtn').textContent='Preferences';$('#ovBtn').textContent='Overlays';$('#outBtn').textContent='Windows…';$('#fsBtn').textContent='Fullscreen';
- m.prepend(br,mk('Show',['showName','newBtn','openBtn','saveBtn','relBtn','csvBtn']),mk('Cues',['undoBtn','redoBtn','addBtn','dupBtn']),mk('Operator',['stopBtn','blkBtn','frzBtn','tstBtn','clrBtn']),mk('Output',['wallBtn','outBtn','fsBtn','bcBtn','sdBtn']),mk('View',['prefBtn','ovBtn','helpBtn']))})();
+ m.prepend(br,mk('Show',['showName','newBtn','openBtn','saveBtn','relBtn','chkBtn','csvBtn']),mk('Cues',['undoBtn','redoBtn','addBtn','dupBtn']),mk('Operator',['stopBtn','blkBtn','frzBtn','tstBtn','clrBtn','lockBtn']),mk('Output',['wallBtn','outBtn','fsBtn','bcBtn','sdBtn']),mk('View',['prefBtn','ovBtn','helpBtn']))})();
 /* ---------- prefs ---------- */
 function prefsUI(){const p=S.prefs;$('#pg').innerHTML=`
  <div><label>Frame rate</label><select data-p="fps">${[24,25,29.97,30].map(v=>`<option ${v==p.fps?'selected':''}>${v}</option>`).join('')}</select></div>
@@ -730,7 +751,7 @@ function prefsUI(){const p=S.prefs;$('#pg').innerHTML=`
  <div><label>Panic behaviour</label><select data-p="panic"><option value="pause" ${p.panic=='pause'?'selected':''}>Fade out &amp; Pause</option><option value="rewind" ${p.panic=='rewind'?'selected':''}>Fade out &amp; Rewind</option><option value="next" ${p.panic=='next'?'selected':''}>Fade out &amp; Load Next</option></select></div>
  <p class="w" style="color:var(--mu);font-size:11px;margin:0">Time is SMPTE hh:mm:ss:ff. The timeline is consecutive: new cues are always appended after the last one. Start time is also the timecode offset.</p>`;
  $('#pg').querySelectorAll('[data-p]').forEach(i=>i.onchange=()=>{const k=i.dataset.p;let v=i.value;
-  if(k==='fps')v=+v;else if(['fade','still'].includes(k))v=Math.max(0,+v);else if(k==='loop'||k==='tr')v=v==='1';S.prefs[k]=v;render()})}
+  if(k==='fps')v=+v;else if(['fade','still'].includes(k))v=Math.max(0,+v);else if(k==='loop'||k==='tr')v=v==='1';else if(k==='start'){v=normTC(v);if(!v){warn('Start time must look like 01:00:00:00');i.value=S.prefs.start;return}i.value=v}S.prefs[k]=v;render()})}
 
 /* ---------- wiring ---------- */
 $('#addBtn').onclick=()=>$('#file').click();$('#file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
@@ -740,12 +761,10 @@ $('#ovBtn').onclick=e=>{S.overlay=!S.overlay;e.target.classList.toggle('on',S.ov
 $('#fsBtn').onclick=()=>$('#prevwrap').requestFullscreen&&$('#prevwrap').requestFullscreen();
 $('#play').onclick=toggle;$('#nextb').onclick=()=>jump(S.cur+1);$('#prev').onclick=()=>jump(S.cur-1);
 $('#first').onclick=()=>jump(0);$('#last').onclick=()=>jump(S.cues.length-1);
-$('#loop').onclick=()=>{S.prefs.loop=!S.prefs.loop;ui()};$('#trOn').onclick=()=>{S.prefs.tr=!S.prefs.tr;ui()};
+$('#loop').onclick=()=>{S.prefs.loop=!S.prefs.loop;ui();saveSoon()};$('#trOn').onclick=()=>{S.prefs.tr=!S.prefs.tr;ui();saveSoon()};
 $('#panic').onclick=panic;
 $('#fader').oninput=e=>{S.fader=+e.target.value;applyOpacity()};
-$('#eye').onclick=e=>{const v=S.fader>0.5?0:1;const f=$('#fader');
- if(e.altKey){S.prefs.fade=S.prefs.fade;$('#stage').style.transitionDuration='0s'}else applyOpacity();
- S.fader=v;f.value=v;applyOpacity()};
+$('#eye').onclick=e=>{S.fader=S.fader>.5?0:1;$('#fader').value=S.fader;applyOpacity();if(e.altKey)$('#stage').style.transitionDuration='0s'};
 $('#tgL').onclick=e=>{const l=$('#left');l.style.display=l.style.display==='none'?'':'none';e.target.classList.toggle('on')};
 $('#tgR').onclick=e=>{const l=$('#right');l.style.display=l.style.display==='none'?'':'none';e.target.classList.toggle('on')};
 $('#ph').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();seek((e.clientX-r.left)/r.width)};
@@ -753,8 +772,8 @@ const L=$('#list');
 L.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();L.classList.add('drop')}};
 L.ondragleave=()=>L.classList.remove('drop');
 L.ondrop=e=>{L.classList.remove('drop');if(e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}};
-document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;
- const m=e.metaKey||e.ctrlKey,k=e.key;
+document.addEventListener('keydown',e=>{if(e.target.matches('textarea,select,input:not([type=range]):not([type=checkbox])')||document.querySelector('dialog[open]'))return;
+ const m=e.metaKey||e.ctrlKey,k=e.key.length===1?e.key.toLowerCase():e.key;if(k.startsWith('Arrow'))e.preventDefault();else if(e.repeat){e.preventDefault();return}
  if(k===' '){e.preventDefault();toggle()}
  else if(k==='Enter'&&e.shiftKey){const i=S.cues.findIndex(c=>S.sel.has(c.id));if(i>=0)jump(i)}
  else if(k==='Enter'){playSel()}
@@ -762,7 +781,7 @@ document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target
  else if(m&&k==='ArrowUp'){e.preventDefault();jump(S.cur-1)}
  else if(e.altKey&&k==='ArrowUp'){e.preventDefault();jump(0)}
  else if(e.altKey&&k==='ArrowDown'){e.preventDefault();jump(S.cues.length-1)}
- else if(m&&k==='Escape'){panic()}
+ else if((m||e.shiftKey)&&k==='Escape'){panic()}else if(!m&&k==='g'){goNext()}
  else if(m&&k.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey?1:-1)}else if(m&&k.toLowerCase()==='d'){e.preventDefault();dupSel()}else if(m&&k.toLowerCase()==='a'){e.preventDefault();S.sel=new Set(S.cues.map(c=>c.id));render()}else if(m&&k.toLowerCase()==='s'){e.preventDefault();$('#saveBtn').click()}
  else if(m&&k.toLowerCase()==='u'){e.preventDefault();S.cues.forEach(c=>{if(S.sel.has(c.id))c.open=!c.open});render()}
  else if(!m&&!e.altKey&&k==='s'){stopAll()}else if(!m&&!e.altKey&&k==='n'){jump(S.cur+1)}else if(!m&&k==='p'){jump(S.cur-1)}else if(!m&&k==='l'){toggleLoopCue()}else if(!m&&k==='f'){$('#fsBtn').click()}
@@ -772,5 +791,29 @@ addEventListener('resize',drawWF);
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(b&&!b.closest('dialog'))b.blur()},true);
 addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 addEventListener('drop',e=>{if(e.defaultPrevented)return;if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}});
+const probe=c=>new Promise(res=>{const img=c.type==='image',m=img?new Image():document.createElement(c.type);let t;
+ const done=err=>{clearTimeout(t);m.onerror=m.onload=m.onloadeddata=null;const o={err,dur:m.duration,w:img?m.naturalWidth:m.videoWidth};if(!img)free(m);res(o)};
+ t=setTimeout(()=>done('did not load within 8 seconds'),8000);m.onerror=()=>done('cannot be opened (damaged or unsupported format)');
+ if(img)m.onload=()=>done();else{m.muted=true;m.preload='auto';m.onloadeddata=()=>done()}m.src=c.url});
+let chkRun=0;
+async function checkShow(){const run=++chkRun,D=$('#chkd'),st=$('#chkSt'),box=$('#chkList'),cues=[...S.cues],seen=new Map();let bad=0;box.innerHTML='';if(!D.open)D.showModal();
+ if(S.playing){st.textContent='Pause playback, then run the check again.';return}
+ for(const [i,c] of cues.entries()){if(run!==chkRun||!D.open)return;st.textContent=`Checking cue ${i+1} of ${cues.length}…`;const P=[];
+  if(c.missing||!c.url)P.push('media is missing. Use Relink media');
+  else{const k=c.type+c.url;if(!seen.has(k))seen.set(k,await probe(c));const o=seen.get(k);
+   if(o.err)P.push(o.err);else{if(c.type==='video'&&!o.w)P.push('no picture: this browser cannot decode the video');
+    if(c.type!=='image'&&isFinite(o.dur)&&Math.abs(o.dur-c.mdur)>.5)P.push(`file is ${fmt(o.dur)} long but the cue expects ${fmt(c.mdur)}`)}
+   if(c.fid&&!await idbGet(c.fid))P.push('not stored in this browser, so it will be missing after a reload')}
+  if(P.length){bad++;const b=document.createElement('button');b.style.cssText='display:block;width:100%;text-align:left;margin-bottom:4px;text-transform:none';b.textContent=`${i+1}. ${c.name}: ${P.join('; ')}`;
+   b.onclick=()=>{D.close();S.sel=new Set([c.id]);render();rowEls.get(c)?.scrollIntoView({block:'center'})};box.append(b)}}
+ if(run===chkRun)st.textContent=!cues.length?'There are no cues to check.':bad?`${bad} of ${cues.length} cues need attention. Click one to select it.`:`All ${cues.length} cues loaded.`}
+$('#chkBtn').onclick=checkShow;
+var lock=false,lastGo=0,wl=null;
+function goNext(){const n=performance.now();if(S.cur<0||n-lastGo<300)return;lastGo=n;if(!S.playing&&S.pos<.05)start();else if(S.cur<S.cues.length-1||S.prefs.loop)go((S.cur+1)%S.cues.length,true,true)}
+$('#goBtn').onclick=goNext;
+$('#lockBtn').onclick=()=>{lock=!lock;$('#lockBtn').classList.toggle('on',lock);['insp','addBtn','dupBtn','undoBtn','redoBtn','newBtn','openBtn','relBtn','prefBtn','wallBtn','spd'].forEach(i=>$('#'+i).inert=lock)};
+setInterval(async()=>{try{if(S.playing&&!wl&&navigator.wakeLock&&!document.hidden){wl=await navigator.wakeLock.request('screen');wl.onrelease=()=>wl=null}else if(!S.playing&&wl)await wl.release()}catch(e){}},1000);
+addEventListener('beforeunload',e=>{if(S.playing||lock){e.preventDefault();e.returnValue=''}});
+addEventListener('pagehide',()=>{if(S.ready)try{localStorage.setItem('mittiweb.last',JSON.stringify(serial()))}catch(e){}});
 render();requestAnimationFrame(t=>{S.last=t;loop(t)});runSplash();
 </script></body></html>
