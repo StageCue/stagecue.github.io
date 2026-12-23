@@ -1777,7 +1777,7 @@
       <button id="wallBtn">Video wall</button><button id="bcBtn">Broadcast</button
       ><button id="sdBtn">Stream Deck</button>
       <button id="helpBtn">Shortcuts</button>
-      <input id="file" type="file" accept="video/*,image/*,audio/*" multiple hidden />
+      <input id="file" type="file" accept="video/*,image/*,audio/*,.pptx" multiple hidden />
     </div>
     <div id="main">
       <div id="left">
@@ -2079,7 +2079,8 @@
     <dialog id="help">
       <h3 style="margin-top: 0">Shortcuts</h3>
       <div style="line-height: 1.9">
-        <b>Space</b> Play / Pause<br /><b>G</b> GO (start standby cue, or play the next one) ·
+        <b>Space</b> Play / Pause<br /><b>Page Down / Up</b> Clicker next / previous ·
+        <b>B</b> Black<br /><b>G</b> GO (start standby cue, or play the next one) ·
         <b>Shift+Esc</b> Panic<br /><b>S</b> Stop · <b>N / P</b> Next / Previous · <b>L</b> Loop cue
         · <b>F</b> Fullscreen output · <b>← / →</b> Seek ±5 s<br /><b>Enter</b> Play Selected Cue<br /><b
           >Shift+Enter</b
@@ -2099,26 +2100,26 @@
       <p style="text-align: right"><button onclick="help.close()" class="on">Close</button></p>
     </dialog>
     <script>
-/*
- * StageCue: show control and video playback in one offline HTML file.
- *
- * HOW IT WORKS
- *   All state lives in S. Change the state, then call render() (playlist and
- *   panels) or ui() (timecode, buttons). loop() drives playback every frame.
- *
- * A CUE
- *   id, name, type ('video' | 'audio' | 'image'), fid (media key in storage),
- *   dur (playing length), mdur (file length), inp / outp (trim, seconds),
- *   fade (crossfade), fin / fout (fades), delay, auto (continue), hold, loop, loopN
- *
- * SHORT NAMES
- *   $ find element     cur() current cue     curEl its video/audio element
- *   blk black          frz freeze            tst test pattern     clr colour
- *   cdT countdown      outs output windows   PK preview scale
- *   bc broadcast       vw viewer             ac audio context
- *
- * Search for "==" to jump between sections.
- */
+      /*
+       * StageCue: show control and video playback in one offline HTML file.
+       *
+       * HOW IT WORKS
+       *   All state lives in S. Change the state, then call render() (playlist and
+       *   panels) or ui() (timecode, buttons). loop() drives playback every frame.
+       *
+       * A CUE
+       *   id, name, type ('video' | 'audio' | 'image'), fid (media key in storage),
+       *   dur (playing length), mdur (file length), inp / outp (trim, seconds),
+       *   fade (crossfade), fin / fout (fades), delay, auto (continue), hold, loop, loopN
+       *
+       * SHORT NAMES
+       *   $ find element     cur() current cue     curEl its video/audio element
+       *   blk black          frz freeze            tst test pattern     clr colour
+       *   cdT countdown      outs output windows   PK preview scale
+       *   bc broadcast       vw viewer             ac audio context
+       *
+       * Search for "==" to jump between sections.
+       */
 
       const $ = (s) => document.querySelector(s);
       const S = {
@@ -2185,8 +2186,483 @@
       const cur = () => S.cues[S.cur];
 
       /* ---------- adding cues ---------- */
-      // Turn dropped or chosen files into cues, one at a time, and store the media.
+      // == POWERPOINT IMPORT ==
+      // Each slide is drawn to a PNG and becomes a still cue that waits for GO.
+      // This is a simplified renderer: text, pictures, basic shapes and plain tables.
+      // Add files in natural order (Slide2 before Slide10); presentations are expanded into slides.
       async function addFiles(files) {
+        if (lock) {
+          warn('Show is locked');
+          return;
+        }
+        for (const f of [...files].sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { numeric: true }),
+        )) {
+          if (/\.pptx$/i.test(f.name)) await addDeck(f);
+          else if (/\.(ppt|key|odp)$/i.test(f.name)) warn('Save ' + f.name + ' as .pptx first');
+          else await addMedia([f]);
+        }
+      }
+      async function addDeck(f) {
+        if (S.playing) {
+          warn('Stop playback before importing a presentation');
+          return;
+        }
+        try {
+          const slides = await pptxSlides(f, (i, n) =>
+            warn(`Importing ${f.name}: slide ${i} of ${n}…`),
+          );
+          let partial = 0;
+          for (const s of slides) {
+            await addMedia([s.file]);
+            Object.assign(S.cues.at(-1), {
+              auto: false,
+              notes: s.notes,
+              desc: s.missed.length ? 'Not drawn: ' + s.missed.join(', ') : '',
+            });
+            if (s.missed.length) partial++;
+          }
+          render();
+          warn(
+            `${slides.length} slides imported.` +
+              (partial ? ` ${partial} have content that was not drawn (see Description).` : '') +
+              ' Compare them with PowerPoint.',
+          );
+        } catch (e) {
+          warn('Could not import ' + f.name + ': ' + e.message);
+        }
+      }
+      // A .pptx is a ZIP of XML files. Returns a function that reads one entry by path.
+      async function unzip(file) {
+        const b = new Uint8Array(await file.arrayBuffer()),
+          v = new DataView(b.buffer),
+          u16 = (o) => v.getUint16(o, true),
+          u32 = (o) => v.getUint32(o, true);
+        let e = b.length - 22;
+        while (e >= 0 && u32(e) !== 0x06054b50) e--;
+        if (e < 0) throw new Error('not a valid .pptx file');
+        const map = new Map();
+        let p = u32(e + 16);
+        for (let i = 0; i < u16(e + 10); i++) {
+          const n = u16(p + 28);
+          map.set(new TextDecoder().decode(b.subarray(p + 46, p + 46 + n)), {
+            m: u16(p + 10),
+            size: u32(p + 20),
+            at: u32(p + 42),
+          });
+          p += 46 + n + u16(p + 30) + u16(p + 32);
+        }
+        return async (name) => {
+          const f = map.get(name);
+          if (!f) return null;
+          const s = f.at + 30 + u16(f.at + 26) + u16(f.at + 28),
+            d = b.subarray(s, s + f.size);
+          return f.m
+            ? new Uint8Array(
+                await new Response(
+                  new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw')),
+                ).arrayBuffer(),
+              )
+            : d;
+        };
+      }
+      // XML helpers (match by local name)
+      const kid = (n, t) => n && [...n.children].find((c) => c.localName === t),
+        dig = (n, p) => p.split('/').reduce(kid, n),
+        att = (n, a) => n?.getAttribute(a),
+        all = (n, t) => (n ? [...n.children].filter((c) => c.localName === t) : []);
+      const firstOf = (list, fn) => {
+        for (const n of list) {
+          const v = fn(n);
+          if (v != null) return v;
+        }
+      };
+      const phOf = (n) => dig(n, 'nvSpPr/nvPr/ph') || dig(n, 'nvPicPr/nvPr/ph');
+      const phKind = (t) =>
+        t === 'title' || t === 'ctrTitle'
+          ? 'title'
+          : ['dt', 'ftr', 'sldNum'].includes(t)
+            ? t
+            : 'body';
+      // Render every visible slide. Returns [{file, notes, missed}].
+      async function pptxSlides(file, progress) {
+        const get = await unzip(file);
+        const xml = async (p) => {
+          const d = p && (await get(p));
+          return d
+            ? new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml')
+                .documentElement
+            : null;
+        };
+        const rels = async (p) => {
+          const dir = p.slice(0, p.lastIndexOf('/') + 1),
+            r = await xml(dir + '_rels/' + p.slice(dir.length) + '.rels'),
+            o = {};
+          for (const x of r?.children || [])
+            o[att(x, 'Id')] = {
+              type: att(x, 'Type').split('/').pop(),
+              path: new URL(att(x, 'Target'), 'http://z/' + dir).pathname.slice(1),
+            };
+          return o;
+        };
+        const of = (r, type) => Object.values(r).find((x) => x.type === type)?.path;
+        const pres = await xml('ppt/presentation.xml');
+        if (!pres) throw new Error('not a PowerPoint presentation');
+        const sz = kid(pres, 'sldSz'),
+          k = 1920 / att(sz, 'cx'),
+          W = 1920,
+          H = Math.round(att(sz, 'cy') * k),
+          pr = await rels('ppt/presentation.xml');
+        const paths = all(kid(pres, 'sldIdLst'), 'sldId').map((s) => pr[att(s, 'r:id')].path),
+          out = [],
+          base = file.name.replace(/\.pptx$/i, '');
+        if (paths.length > 300) throw new Error('more than 300 slides');
+        for (const [i, path] of paths.entries()) {
+          const slide = await xml(path);
+          if (att(slide, 'show') === '0') continue; // hidden slide
+          progress(i + 1, paths.length);
+          const sr = await rels(path),
+            lp = of(sr, 'slideLayout'),
+            layout = await xml(lp),
+            lr = await rels(lp),
+            mp = of(lr, 'slideMaster'),
+            master = await xml(mp),
+            mr = await rels(mp),
+            theme = await xml(of(mr, 'theme'));
+          const cv = document.createElement('canvas');
+          cv.width = W;
+          cv.height = H;
+          const x = cv.getContext('2d'),
+            missed = new Set();
+          const scheme = dig(theme, 'themeElements/clrScheme'),
+            cmap = kid(master, 'clrMap');
+          // Resolve the colour inside a node (e.g. solidFill) to CSS, or null
+          const color = (n) => {
+            const c = n && [...n.children].find((c) => c.localName.endsWith('Clr'));
+            if (!c) return null;
+            let v = att(c, 'val');
+            if (c.localName === 'prstClr') return v;
+            if (c.localName === 'sysClr') v = att(c, 'lastClr');
+            if (c.localName === 'schemeClr') {
+              const s = kid(scheme, att(cmap, v) || v)?.firstElementChild;
+              v = att(s, 'lastClr') || att(s, 'val');
+            }
+            if (!v) return null;
+            const m = att(kid(c, 'lumMod'), 'val'),
+              o = att(kid(c, 'lumOff'), 'val'),
+              a = att(kid(c, 'alpha'), 'val');
+            return `rgba(${[0, 2, 4].map((j) => Math.min(255, parseInt(v.slice(j, j + 2), 16) * (m ? m / 1e5 : 1) + (o ? o * 0.00255 : 0)))},${a ? a / 1e5 : 1})`;
+          };
+          const fill = (n) => color(kid(n, 'solidFill')) || color(dig(n, 'gradFill/gsLst/gs')); // gradients: first colour only
+          const inkNode = kid(scheme, att(cmap, 'tx1') || 'dk1')?.firstElementChild,
+            ink = '#' + (att(inkNode, 'lastClr') || att(inkNode, 'val') || '000000');
+          const image = async (r, id, X, Y, w, h, crop) => {
+            try {
+              const b = await createImageBitmap(new Blob([await get(r[id].path)])),
+                [l, t, rt, bt] = ['l', 't', 'r', 'b'].map((a) => (att(crop, a) || 0) / 1e5);
+              x.drawImage(
+                b,
+                l * b.width,
+                t * b.height,
+                (1 - l - rt) * b.width,
+                (1 - t - bt) * b.height,
+                X,
+                Y,
+                w,
+                h,
+              );
+              b.close();
+            } catch (e) {
+              missed.add('a picture');
+            }
+          };
+          // Wrapped text in a box. "styles" are list styles, nearest first.
+          const text = (body, X, Y, w, h, styles, anchor, fallback) => {
+            if (!body) return;
+            const bp = kid(body, 'bodyPr'),
+              ins = (a, d) => (att(bp, a) ?? d) * k,
+              scale = (att(kid(bp, 'normAutofit'), 'fontScale') || 1e5) / 1e5,
+              max = w - ins('lIns', 91440) - ins('rIns', 91440),
+              lines = [];
+            let num = 0;
+            for (const p of all(body, 'p')) {
+              const pp = kid(p, 'pPr'),
+                lvl = +att(pp, 'lvl') || 0,
+                chain = [pp, ...styles.map((s) => kid(s, `lvl${lvl + 1}pPr`))];
+              const align = firstOf(chain, (n) => att(n, 'algn')) || 'l',
+                bullet = firstOf(chain, (n) =>
+                  kid(n, 'buNone')
+                    ? ''
+                    : kid(n, 'buChar')
+                      ? att(kid(n, 'buChar'), 'char')
+                      : kid(n, 'buAutoNum')
+                        ? '#'
+                        : null,
+                );
+              const style = (rp) => {
+                const c = [rp, ...chain.map((n) => kid(n, 'defRPr'))],
+                  px = (firstOf(c, (n) => att(n, 'sz')) || 1800) * 127 * k * scale,
+                  face = (att(kid(rp, 'latin'), 'typeface') || 'Calibri').replace(/["+]/g, '');
+                return {
+                  px,
+                  font: `${firstOf(c, (n) => att(n, 'i')) === '1' ? 'italic ' : ''}${firstOf(c, (n) => att(n, 'b')) === '1' ? 700 : 400} ${px}px "${face}",Carlito,Arial,sans-serif`,
+                  color: firstOf(c, (n) => color(kid(n, 'solidFill'))) || fallback,
+                };
+              };
+              let hang = 0; // wrapped bullet lines align after the bullet
+              const fresh = () => ({ words: [], w: 0, h: 0, align, indent: lvl * 60 + hang });
+              let line = fresh();
+              const add = (t, s) => {
+                x.font = s.font;
+                for (const word of t.match(/\S+\s*|\s+/g) || []) {
+                  if (
+                    line.words.length &&
+                    line.w + x.measureText(word.trimEnd()).width > max - line.indent
+                  ) {
+                    lines.push(line);
+                    line = fresh();
+                  }
+                  const ww = x.measureText(word).width;
+                  line.words.push({ ...s, t: word, w: ww });
+                  line.w += ww;
+                  line.h = Math.max(line.h, s.px * 1.2);
+                }
+              };
+              const runs = [...p.children].filter((c) => ['r', 'br', 'fld'].includes(c.localName));
+              if (runs.length && bullet) {
+                add((bullet === '#' ? ++num + '.' : bullet) + '  ', style(kid(runs[0], 'rPr')));
+                hang = line.w;
+              }
+              for (const r of runs) {
+                if (r.localName === 'br') {
+                  line.h ||= style().px * 1.2;
+                  lines.push(line);
+                  line = fresh();
+                } else add(kid(r, 't')?.textContent || '', style(kid(r, 'rPr')));
+              }
+              line.h ||= style(kid(p, 'endParaRPr')).px * 1.2;
+              lines.push(line);
+            }
+            const total = lines.reduce((a, l) => a + l.h, 0);
+            let y =
+              Y +
+              (anchor === 'ctr'
+                ? (h - total) / 2
+                : anchor === 'b'
+                  ? h - total - ins('bIns', 45720)
+                  : ins('tIns', 45720));
+            for (const l of lines) {
+              let px =
+                X +
+                ins('lIns', 91440) +
+                l.indent +
+                (l.align === 'ctr'
+                  ? (max - l.indent - l.w) / 2
+                  : l.align === 'r'
+                    ? max - l.indent - l.w
+                    : 0);
+              y += l.h;
+              for (const d of l.words) {
+                x.font = d.font;
+                x.fillStyle = d.color;
+                x.fillText(d.t, px, y - l.h * 0.22);
+                px += d.w;
+              }
+            }
+          };
+          const match = (root, ph) => {
+            const L = all(dig(root, 'cSld/spTree'), 'sp');
+            return (
+              L.find((s) => att(ph, 'idx') && att(phOf(s), 'idx') === att(ph, 'idx')) ||
+              L.find((s) => phOf(s) && phKind(att(phOf(s), 'type')) === phKind(att(ph, 'type')))
+            );
+          };
+          // Draw a shape tree. T maps slide units to pixels: [scaleX, offsetX, scaleY, offsetY]
+          const draw = async (tree, r, T, own) => {
+            for (const n of tree?.children || []) {
+              const tag = n.localName,
+                ph = phOf(n);
+              if (tag === 'AlternateContent') {
+                await draw(kid(n, 'Fallback'), r, T, own);
+                continue;
+              }
+              if (!own && ph) continue; // layout and master placeholders are only templates
+              if (tag === 'grpSp') {
+                const f = dig(n, 'grpSpPr/xfrm'),
+                  v = (t, a) => +att(kid(f, t), a),
+                  sx = v('ext', 'cx') / v('chExt', 'cx') || 1,
+                  sy = v('ext', 'cy') / v('chExt', 'cy') || 1;
+                await draw(
+                  n,
+                  r,
+                  [
+                    T[0] * sx,
+                    T[1] + T[0] * (v('off', 'x') - v('chOff', 'x') * sx),
+                    T[2] * sy,
+                    T[3] + T[2] * (v('off', 'y') - v('chOff', 'y') * sy),
+                  ],
+                  own,
+                );
+                continue;
+              }
+              if (!['sp', 'pic', 'graphicFrame', 'cxnSp'].includes(tag)) continue;
+              const lay = ph && match(layout, ph),
+                mas = ph && match(master, ph),
+                sp = kid(n, 'spPr'),
+                xf =
+                  kid(sp, 'xfrm') ||
+                  kid(n, 'xfrm') ||
+                  dig(lay, 'spPr/xfrm') ||
+                  dig(mas, 'spPr/xfrm');
+              if (!xf) continue;
+              const off = kid(xf, 'off'),
+                ext = kid(xf, 'ext'),
+                X = T[0] * att(off, 'x') + T[1],
+                Y = T[2] * att(off, 'y') + T[3],
+                w = T[0] * att(ext, 'cx'),
+                h = T[2] * att(ext, 'cy');
+              x.save();
+              x.translate(X + w / 2, Y + h / 2);
+              x.rotate((((att(xf, 'rot') || 0) / 60000) * Math.PI) / 180);
+              x.translate(-X - w / 2, -Y - h / 2);
+              if (tag === 'pic') {
+                if (dig(n, 'nvPicPr/nvPr/videoFile')) missed.add('video');
+                if (dig(n, 'nvPicPr/nvPr/audioFile')) missed.add('audio');
+                await image(
+                  r,
+                  att(dig(n, 'blipFill/blip'), 'r:embed'),
+                  X,
+                  Y,
+                  w,
+                  h,
+                  dig(n, 'blipFill/srcRect'),
+                );
+              } else if (tag === 'graphicFrame') {
+                const data = dig(n, 'graphic/graphicData'),
+                  tbl = kid(data, 'tbl');
+                if (!tbl)
+                  missed.add(
+                    /chart/.test(att(data, 'uri')) ? 'a chart' : 'SmartArt or an embedded object',
+                  );
+                else {
+                  const cols = all(kid(tbl, 'tblGrid'), 'gridCol').map((c) => att(c, 'w') * T[0]);
+                  let y = Y;
+                  for (const tr of all(tbl, 'tr')) {
+                    const rh = att(tr, 'h') * T[2];
+                    let cx = X;
+                    all(tr, 'tc').forEach((tc, j) => {
+                      const bg = fill(kid(tc, 'tcPr'));
+                      if (bg) {
+                        x.fillStyle = bg;
+                        x.fillRect(cx, y, cols[j], rh);
+                      }
+                      x.strokeStyle = '#888';
+                      x.strokeRect(cx, y, cols[j], rh);
+                      text(kid(tc, 'txBody'), cx, y, cols[j], rh, [], 't', ink);
+                      cx += cols[j];
+                    });
+                    y += rh;
+                  }
+                }
+              } else {
+                const prst = att(kid(sp, 'prstGeom'), 'prst'),
+                  ln = kid(sp, 'ln'),
+                  bg = !kid(sp, 'noFill') && (fill(sp) || color(dig(n, 'style/fillRef'))),
+                  edge = !kid(ln, 'noFill') && (fill(ln) || color(dig(n, 'style/lnRef')));
+                x.beginPath();
+                if (tag === 'cxnSp') {
+                  x.moveTo(X, Y);
+                  x.lineTo(X + w, Y + h);
+                } else if (prst === 'ellipse')
+                  x.ellipse(X + w / 2, Y + h / 2, w / 2, h / 2, 0, 0, 7);
+                else if (prst === 'roundRect') x.roundRect(X, Y, w, h, Math.min(w, h) * 0.16);
+                else x.rect(X, Y, w, h);
+                if (bg && tag === 'sp') {
+                  x.fillStyle = bg;
+                  x.fill();
+                }
+                if (edge) {
+                  x.strokeStyle = edge;
+                  x.lineWidth = Math.max(1, (att(ln, 'w') || 9525) * k);
+                  x.stroke();
+                }
+                if (
+                  (bg || edge) &&
+                  prst &&
+                  !['rect', 'ellipse', 'roundRect', 'line', 'straightConnector1'].includes(prst)
+                )
+                  missed.add('a shape outline');
+                const type = att(ph, 'type'),
+                  master_style = !ph
+                    ? 'otherStyle'
+                    : phKind(type) === 'title'
+                      ? 'titleStyle'
+                      : 'bodyStyle';
+                text(
+                  kid(n, 'txBody'),
+                  X,
+                  Y,
+                  w,
+                  h,
+                  [n, lay, mas]
+                    .map((s) => dig(s, 'txBody/lstStyle'))
+                    .concat(ph ? dig(master, 'txStyles/' + master_style) : []),
+                  firstOf([n, lay, mas], (s) => att(dig(s, 'txBody/bodyPr'), 'anchor')),
+                  color(dig(n, 'style/fontRef')) || ink,
+                );
+              }
+              x.restore();
+            }
+          };
+          // Background (slide, else layout, else master), then master art, layout art, slide
+          x.fillStyle = '#fff';
+          x.fillRect(0, 0, W, H);
+          for (const [root, r] of [
+            [slide, sr],
+            [layout, lr],
+            [master, mr],
+          ]) {
+            const bg = dig(root, 'cSld/bg');
+            if (!bg) continue;
+            const p = kid(bg, 'bgPr'),
+              id = att(dig(p, 'blipFill/blip'), 'r:embed');
+            if (id) await image(r, id, 0, 0, W, H);
+            else {
+              x.fillStyle = fill(p) || color(kid(bg, 'bgRef')) || '#fff';
+              x.fillRect(0, 0, W, H);
+            }
+            break;
+          }
+          const I = [k, 0, k, 0];
+          if (att(slide, 'showMasterSp') !== '0') {
+            if (att(layout, 'showMasterSp') !== '0') await draw(dig(master, 'cSld/spTree'), mr, I);
+            await draw(dig(layout, 'cSld/spTree'), lr, I);
+          }
+          await draw(dig(slide, 'cSld/spTree'), sr, I, true);
+          if (slide.getElementsByTagNameNS('*', 'spTgt').length) missed.add('animations');
+          const nx = await xml(of(sr, 'notesSlide')),
+            notes = all(dig(nx, 'cSld/spTree'), 'sp')
+              .filter((s) => att(phOf(s), 'type') === 'body')
+              .map((s) =>
+                all(kid(s, 'txBody'), 'p')
+                  .map((p) => p.textContent)
+                  .join('\n'),
+              )
+              .join('\n');
+          const png = await new Promise((res) => cv.toBlob(res, 'image/png'));
+          out.push({
+            file: new File([png], `${base} - slide ${String(i + 1).padStart(3, '0')}.png`, {
+              type: 'image/png',
+            }),
+            notes,
+            missed: [...missed],
+          });
+        }
+        return out;
+      }
+
+      // Turn dropped or chosen files into cues, one at a time, and store the media.
+      async function addMedia(files) {
         if (lock) {
           warn('Show is locked');
           return;
@@ -3438,7 +3914,12 @@
       $('#relBtn').onclick = () => $('#rfile').click();
       $('#rfile').onchange = async (e) => {
         let n = 0;
+        const picked = [];
         for (const f of e.target.files)
+          if (/\.pptx$/i.test(f.name))
+            picked.push(...(await pptxSlides(f, () => {})).map((x) => x.file));
+          else picked.push(f);
+        for (const f of picked)
           for (const c of S.cues)
             if (c.missing && c.fname === f.name) {
               await idbPut(c.fid, f);
@@ -4859,6 +5340,16 @@
         if (k.startsWith('Arrow')) e.preventDefault();
         else if (e.repeat) {
           e.preventDefault();
+          return;
+        }
+        if (k === 'PageDown' || k === 'PageUp') {
+          e.preventDefault();
+          const t = S.cur + (k === 'PageDown' ? 1 : -1);
+          if (S.cues[t]) jump(t);
+          return;
+        }
+        if (!m && (k === 'b' || k === '.')) {
+          $('#blkBtn').click();
           return;
         }
         if (k === ' ') {
