@@ -9,7 +9,7 @@
     />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: data:; connect-src blob: data:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+      content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: data:; connect-src blob: data: https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#0c0c0c" />
@@ -1776,6 +1776,10 @@
       ><button id="csvBtn" title="Export cue sheet as CSV">Cue sheet</button>
       <button id="wallBtn">Video wall</button><button id="bcBtn">Broadcast</button
       ><button id="sdBtn">Stream Deck</button>
+      <button id="xBtn">Timing &amp; remote</button>
+      <button id="lyBtn">Layers</button>
+      <button id="proBtn">Pro tools</button>
+      <button id="aiBtn" title="Edit and name cues with a local AI">AI assist</button>
       <button id="helpBtn">Shortcuts</button>
       <input id="file" type="file" accept="video/*,image/*,audio/*,.pptx" multiple hidden />
     </div>
@@ -2043,6 +2047,20 @@
       <p style="text-align: right; margin-bottom: 0">
         <button onclick="this.closest('dialog').close()" class="on">Close</button>
       </p>
+    </dialog>
+    <dialog id="aid" style="width: min(560px, 92vw)">
+      <h3 style="margin-top: 0">AI assist</h3>
+      <p class="sub">Runs on this computer. Nothing changes until you press Apply.</p>
+      <textarea id="aiCmd" rows="3" placeholder="2 second fade in and out on all audio cues, loop cue 1"
+        style="width:100%;box-sizing:border-box;background:var(--bg);color:inherit;border:1px solid var(--ln);border-radius:5px"></textarea>
+      <p><button id="aiGo" class="on">Suggest changes</button>
+        <button id="aiName" title="Names the selected cues, or all if fewer than two are selected">Name cues from pictures</button></p>
+      <p>Engine <select id="aiEng"><option value="page">In this page (Gemma 4)</option><option value="chrome">Chrome built-in</option></select>
+        <button id="aiFree" title="Releases graphics memory before a show">Unload model</button></p>
+      <p class="sub" id="aiSt" aria-live="polite"></p>
+      <div id="aiList" style="max-height: 35vh; overflow: auto"></div>
+      <p style="text-align: right; margin-bottom: 0">
+        <button id="aiApply">Apply</button> <button onclick="this.closest('dialog').close()">Close</button></p>
     </dialog>
     <dialog id="chkd">
       <h3 style="margin-top: 0">Pre-show check</h3>
@@ -2737,6 +2755,8 @@
       // Default values for every cue setting. Add new cue settings here.
       const CD = {
         desc: '',
+        grp: '',
+        at: '',
         notes: '',
         tag: '',
         inp: 0,
@@ -3984,6 +4004,8 @@
           x.drawImage(el, -dw / 2, -dh / 2, dw, dh);
           x.restore();
         });
+        proDrawLayers(x, W, H);
+        proThird(x, W, H);
         if (blk) {
           x.fillStyle = '#000';
           x.fillRect(0, 0, W, H);
@@ -5571,6 +5593,710 @@
         loop(t);
       });
       runSplash();
+          /* ---------- local AI: edit cues by typing, name cues from pictures ---------- */
+      {
+        const D = $('#aid'), st = $('#aiSt'), list = $('#aiList'), eng = $('#aiEng'),
+          SYS = 'You edit a show-control cue list. Reply with JSON only. Change only what was asked, using only the given cue ids. "no" is the cue position, starting at 1.',
+          HELP = 'fin/fout: fade in/out seconds. fade: crossfade seconds. delay: seconds before start. auto: continue to next cue. hold: hold last frame. loopN: loop count, 0 = unlimited. vol: 0 to 1. fit: contain, cover, fill or none.',
+          NUM = { fin: [0, 60], fout: [0, 60], fade: [0, 60], delay: [0, 3600], loopN: [0, 999], speed: [0.25, 2], vol: [0, 1] },
+          BOOL = ['loop', 'mute', 'hold', 'auto'],
+          STR = ['name', 'desc', 'notes'],
+          FIT = ['contain', 'cover', 'fill', 'none'];
+        const obj = (properties, required) => ({ type: 'object', properties, required });
+        const props = { fit: { type: 'string', enum: FIT } };
+        for (const k in NUM) props[k] = { type: 'number' };
+        for (const k of BOOL) props[k] = { type: 'boolean' };
+        for (const k of STR) props[k] = { type: 'string' };
+        const EDIT = obj({ changes: { type: 'array', items: obj({ ids: { type: 'array', items: { type: 'integer' } }, set: obj(props) }, ['ids', 'set']) } }, ['changes']),
+          NAME = obj({ name: { type: 'string' }, desc: { type: 'string' } }, ['name', 'desc']);
+        let pending = [], busy = false;
+        const say = (m) => (st.textContent = m);
+        const reset = () => { pending = []; list.innerHTML = ''; };
+
+        const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0/dist/transformers.min.js',
+          MODEL = 'onnx-community/gemma-4-E2B-it-ONNX';
+        let page = null, loaded = null; // the model is loaded once and reused
+
+        async function loadPage() {
+          if (!navigator.gpu || !(await navigator.gpu.requestAdapter()))
+            throw new Error('No WebGPU here. Use a current Chrome or Edge on a computer with a graphics chip.');
+          say('Loading the AI library…');
+          const T = await import(LIB);
+          const progress_callback = (p) => p.status === 'progress_total' && say(`Loading model: ${Math.round(p.progress)}%`);
+          const processor = await T.AutoProcessor.from_pretrained(MODEL);
+          const model = await T.Gemma4ForConditionalGeneration.from_pretrained(MODEL, { dtype: 'q4f16', device: 'webgpu', progress_callback });
+          loaded = model;
+          return async (text, cv, schema) => {
+            const shape = schema === NAME ? '{"name":"...","desc":"..."}' : '{"changes":[{"ids":[3,4],"set":{"fin":2}}]}';
+            const full = `${SYS}\nAllowed keys in "set": ${Object.keys(props).join(', ')}.\nAnswer in exactly this JSON shape (example values only): ${shape}\n\n${text}`;
+            const content = [...(cv ? [{ type: 'image' }] : []), { type: 'text', text: full }];
+            const prompt = processor.apply_chat_template([{ role: 'user', content }], { enable_thinking: false, add_generation_prompt: true });
+            const image = cv ? T.RawImage.fromCanvas(cv).rgb() : null;
+            const inputs = await processor(prompt, image, null, { add_special_tokens: false });
+            const out = await model.generate({ ...inputs, max_new_tokens: 1024, do_sample: false });
+            const reply = processor.batch_decode(out.slice(null, [inputs.input_ids.dims.at(-1), null]), { skip_special_tokens: true })[0];
+            try {
+              return JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
+            } catch {
+              throw new Error('The model did not give a usable answer. Try shorter, simpler wording.');
+            }
+          };
+        }
+
+        // Returns ask(text, canvas, schema) for the chosen engine.
+        async function engine() {
+          if (eng.value === 'page') return (page ||= loadPage().catch((e) => { page = null; throw e; }));
+          const o = { expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+          if (!window.LanguageModel || (await LanguageModel.availability(o)) === 'unavailable')
+            throw new Error("Chrome's built-in AI is not available here. Choose the in-page engine.");
+          const base = await LanguageModel.create({ ...o, initialPrompts: [{ role: 'system', content: SYS }],
+            monitor: (m) => m.addEventListener('downloadprogress', (e) => say(`Downloading Chrome model: ${Math.round(e.loaded * 100)}%`)) });
+          const ask = async (text, cv, schema) => {
+            const s = await base.clone();
+            const content = [{ type: 'text', value: text }];
+            if (cv) content.push({ type: 'image', value: cv });
+            try {
+              return JSON.parse(await s.prompt([{ role: 'user', content }], { responseConstraint: schema }));
+            } finally {
+              s.destroy();
+            }
+          };
+          ask.done = () => base.destroy();
+          return ask;
+        }
+
+        const pic = (src) => new Promise((ok, no) => {
+          const i = new Image();
+          i.onload = () => {
+            const k = Math.min(1, 512 / Math.max(i.width, i.height)), cv = document.createElement('canvas');
+            cv.width = i.width * k;
+            cv.height = i.height * k;
+            cv.getContext('2d').drawImage(i, 0, 0, cv.width, cv.height);
+            ok(cv);
+          };
+          i.onerror = () => no(new Error('Could not read a cue picture.'));
+          i.src = src;
+        });
+
+        // Range-check everything the model returns, then list it for approval.
+        function offer(id, set) {
+          const c = S.cues.find((c) => c.id === id);
+          if (!c || !set) return;
+          const ok = {};
+          for (const [k, v] of Object.entries(set)) {
+            if (NUM[k] && Number.isFinite(v)) ok[k] = num(v, c[k], ...NUM[k]);
+            else if (BOOL.includes(k) && typeof v === 'boolean') ok[k] = v;
+            else if (STR.includes(k) && typeof v === 'string' && (k !== 'name' || v.trim())) ok[k] = v.slice(0, k === 'name' ? 120 : 2000);
+            else if (k === 'fit' && FIT.includes(v)) ok[k] = v;
+            if (ok[k] === c[k]) delete ok[k];
+          }
+          if (!Object.keys(ok).length) return;
+          const row = document.createElement('label'), box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = true;
+          row.style.cssText = 'display:block;margin-bottom:4px;text-transform:none';
+          row.append(box, ` ${S.cues.indexOf(c) + 1}. ${c.name}: ` + Object.entries(ok).map(([k, v]) => `${k} → ${v}`).join(', '));
+          list.append(row);
+          pending.push({ id, ok, box });
+        }
+
+        async function run(job) {
+          if (busy) return;
+          if (S.playing || lock) return say('Pause playback and unlock before using AI.');
+          busy = true;
+          reset();
+          say('Connecting…');
+          let ask;
+          try {
+            ask = await engine();
+            await job(ask);
+            say(pending.length ? `Suggested changes: ${pending.length}. Check them, then press Apply.` : 'No changes suggested.');
+          } catch (e) {
+            say(e.message);
+          }
+          ask?.done?.();
+          busy = false;
+        }
+
+        $('#aiGo').onclick = () => run(async (ask) => {
+          const text = $('#aiCmd').value.trim();
+          if (!text) return;
+          say('Thinking…');
+          const cues = S.cues.map((c, i) => ({ id: c.id, no: i + 1, name: c.name, type: c.type }));
+          const r = await ask(`Settings: ${HELP}\nCues: ${JSON.stringify(cues)}\nRequest: ${text}`, null, EDIT);
+          const merged = new Map();
+          for (const g of r.changes || []) for (const id of g.ids || []) merged.set(id, { ...merged.get(id), ...g.set });
+          merged.forEach((set, id) => offer(id, set));
+        });
+
+        $('#aiName').onclick = () => run(async (ask) => {
+          const all = S.cues.filter((c) => c.type !== 'audio' && (c.thumb || (c.type === 'image' && c.url)));
+          const todo = S.sel.size > 1 ? all.filter((c) => S.sel.has(c.id)) : all;
+          for (const [i, c] of todo.entries()) {
+            if (!D.open || S.playing) break;
+            say(`Looking at picture ${i + 1} of ${todo.length}…`);
+            offer(c.id, await ask(`Give this show cue a clear name (max 6 words) and a one-sentence description of the picture. File: ${c.name}. Notes: ${String(c.notes || '').slice(0, 500)}`, await pic(c.thumb || c.url), NAME));
+          }
+        });
+
+        $('#aiApply').onclick = () => {
+          if (busy) return;
+          if (S.playing || lock) return say('Pause playback and unlock first.');
+          const use = pending.filter((p) => p.box.checked);
+          if (!use.length) return;
+          snap();
+          for (const p of use) {
+            const c = S.cues.find((c) => c.id === p.id);
+            if (c) Object.assign(c, p.ok);
+          }
+          S.pos = 0;
+          mount(false);
+          render();
+          saveSoon();
+          reset();
+          say('Applied. Close this window and press Undo to reverse.');
+        };
+
+        // Typing here must not trigger playback shortcuts. Escape still passes through.
+        D.onkeydown = (e) => { if (e.key !== 'Escape') e.stopPropagation(); };
+        $('#aiFree').onclick = async () => {
+          if (busy) return say('Wait for the current job to finish.');
+          await loaded?.dispose();
+          page = loaded = null;
+          say('Model unloaded.');
+        };
+        $('#aiBtn').onclick = () => {
+          say(S.cues.length ? '' : 'Add some cues first.');
+          D.showModal();
+        };
+      }
+          /* ---------- pro tools ---------- */
+      let proTitle = null;
+      function proThird(x, W, H) {
+        if (!proTitle) return;
+        const [a, b] = proTitle, h = H * 0.16, y = H * 0.74, l = W * 0.05;
+        x.save();
+        x.setTransform(1, 0, 0, 1, 0, 0);
+        x.globalAlpha = 1;
+        x.filter = 'none';
+        x.fillStyle = 'rgba(0,0,0,.72)';
+        x.fillRect(l, y, W * 0.55, h);
+        x.fillStyle = '#f5a000';
+        x.fillRect(l, y, W * 0.006, h);
+        x.textAlign = 'left';
+        x.textBaseline = 'middle';
+        x.fillStyle = '#fff';
+        x.font = `700 ${h * 0.4}px sans-serif`;
+        x.fillText(a, l + W * 0.02, y + h * (b ? 0.34 : 0.5), W * 0.52);
+        x.font = `400 ${h * 0.25}px sans-serif`;
+        x.fillText(b, l + W * 0.02, y + h * 0.73, W * 0.52);
+        x.restore();
+      }
+      {
+        document.body.insertAdjacentHTML('beforeend', `<dialog id="prod" style="position:fixed;top:56px;right:8px;left:auto;margin:0;z-index:60;width:min(430px,92vw);max-height:80vh;overflow:auto">
+          <h3 style="margin-top:0">Pro tools</h3>
+          <p><input id="pA" placeholder="Name" size="14"> <input id="pB" placeholder="Title or caption" size="18"> <button id="pOn">Show title</button> <button id="pOff">Hide title</button></p>
+          <p><button id="pFind">Find audio outputs</button> <select id="pDev"><option value="">Default output</option></select></p>
+          <p><button id="pStage">Stage display</button> <button id="pVol">Match volumes</button></p>
+          <p><button id="pSave">Save show package</button> <button id="pOpen">Open package</button><input id="pPkg" type="file" accept=".stagecue" hidden></p>
+          <p><button id="pLog">Export show log</button> <button id="pClr">Clear log</button></p>
+          <p><button id="pMidi">Connect MIDI</button> <select id="pAct"><option value="go">GO</option><option value="play">Play / pause</option><option value="stop">Stop</option><option value="black">Black</option><option value="title">Title on / off</option><option value="panic">Panic</option><option value="fader">Main fader</option></select> <button id="pLearn">Learn</button></p>
+          <p class="sub" id="pSt" aria-live="polite"></p>
+          <p style="text-align:right;margin:0"><button id="pX">Close</button></p></dialog>`);
+        const D = $('#prod'), MAGIC = 'SCPK1';
+        const say = (m) => ($('#pSt').textContent = m);
+        const unsafe = () => (S.playing || lock) && (say('Pause playback and unlock first.'), true);
+        const load_ = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+        const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+        const save = (blob, name) => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = name.replace(/[\\/:*?"<>|]+/g, '_');
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        };
+        $('#proBtn').onclick = () => (D.open ? D.close() : D.show());
+        $('#pX').onclick = () => D.close();
+        D.onkeydown = (e) => { if (e.key !== 'Escape') e.stopPropagation(); };
+
+        $('#pOn').onclick = () => {
+          const t = [$('#pA').value.trim(), $('#pB').value.trim()];
+          proTitle = t[0] || t[1] ? t : null;
+          say(proTitle ? 'Title is live on output windows and broadcast.' : 'Type a name or caption first.');
+        };
+        $('#pOff').onclick = () => { proTitle = null; say('Title hidden.'); };
+
+        $('#pFind').onclick = async () => {
+          try {
+            (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
+            const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default');
+            $('#pDev').innerHTML = '<option value="">Default output</option>' + devs.map((d) => `<option value="${esc(d.deviceId)}">${esc(d.label)}</option>`).join('');
+            say('Choose an output.');
+          } catch {
+            say('Allow microphone access once so the browser can list outputs. Nothing is recorded.');
+          }
+        };
+        $('#pDev').onchange = async (e) => {
+          ac = ac || new AudioContext();
+          if (!ac.setSinkId) return say('Choosing an output needs Chrome or Edge.');
+          try { await ac.setSinkId(e.target.value); say('Audio output changed.'); } catch (x) { say(x.message); }
+        };
+
+        $('#pVol').onclick = async () => {
+          if (unsafe()) return;
+          const dc = new OfflineAudioContext(1, 1, 44100), found = [];
+          for (const c of S.cues) {
+            if (c.type === 'image' || !c.url) continue;
+            say(`Measuring ${c.name}…`);
+            try {
+              const b = await (await fetch(c.url)).blob();
+              if (b.size > 3e8) continue;
+              const d = (await dc.decodeAudioData(await b.arrayBuffer())).getChannelData(0);
+              let sum = 0, n = 0;
+              for (let i = 0; i < d.length; i += 8) if (Math.abs(d[i]) > 0.01) (sum += d[i] * d[i]), n++;
+              if (n) found.push([c, Math.sqrt(sum / n)]);
+            } catch {}
+          }
+          if (unsafe()) return;
+          if (found.length < 2) return say('Need at least two clips with readable sound.');
+          const target = Math.max(0.05, Math.min(...found.map((f) => f[1])));
+          snap();
+          for (const [c, r] of found) c.vol = Math.round(Math.min(1, target / r) * 100) / 100;
+          render();
+          saveSoon();
+          say(`Matched ${found.length} clips. Undo reverses it.`);
+        };
+
+        $('#pSave').onclick = async () => {
+          say('Packing…');
+          const media = new Map(), miss = [];
+          for (const c of S.cues) {
+            if (!c.fid || media.has(c.fid)) continue;
+            const b = (await idbGet(c.fid)) || (c.url && (await (await fetch(c.url)).blob()));
+            b ? media.set(c.fid, b) : miss.push(c.name);
+          }
+          const head = new Blob([JSON.stringify({ show: serial(), files: [...media].map(([fid, b]) => ({ fid, size: b.size, type: b.type })) })]);
+          save(new Blob([MAGIC, new Uint32Array([head.size]), head, ...media.values()]), $('#showName').value + '.stagecue');
+          say(miss.length ? `Saved, but ${miss.length} cues have missing media.` : 'Package saved.');
+        };
+        $('#pOpen').onclick = () => $('#pPkg').click();
+        $('#pPkg').onchange = async (e) => {
+          const f = e.target.files[0];
+          e.target.value = '';
+          if (!f || unsafe()) return;
+          try {
+            if ((await f.slice(0, 5).text()) !== MAGIC) throw new Error('not a show package');
+            const n = new DataView(await f.slice(5, 9).arrayBuffer()).getUint32(0, true);
+            const h = JSON.parse(await f.slice(9, 9 + n).text());
+            let at = 9 + n;
+            say('Unpacking…');
+            for (const m of h.files) await idbPut(String(m.fid), f.slice(at, (at += m.size), m.type));
+            await loadShow(h.show);
+            saveSoon();
+            $('#startd').open && $('#startd').close();
+            say('Package opened.');
+          } catch (x) {
+            say('Cannot open package: ' + x.message);
+          }
+        };
+
+        let log = load_('stagecue.log', []), last = null, stage = null;
+        $('#pLog').onclick = () => {
+          const q = (v) => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+          save(new Blob([['Time,Event,Cue', ...log.map((r) => r.map(q).join(','))].join('\r\n')], { type: 'text/csv' }), 'show-log.csv');
+        };
+        $('#pClr').onclick = () => { log = []; keep('stagecue.log', log); say('Log cleared.'); };
+
+        $('#pStage').onclick = () => {
+          stage = window.open('', 'scStage', 'width=900,height=600');
+          if (!stage) return say('Allow pop-ups for this page.');
+          stage.document.title = 'Stage display';
+          stage.document.body.style.cssText = 'margin:0;padding:3vw;background:#000;color:#fff;font-family:sans-serif';
+        };
+        setInterval(() => {
+          const c = S.cues[S.cur], id = S.playing && c ? c.id : null;
+          if (id !== last) {
+            const x = id ? c : S.cues.find((k) => k.id === last);
+            log = [...log, [new Date().toLocaleString(), id ? 'Play' : 'Stop', x?.name ?? '']].slice(-2000);
+            keep('stagecue.log', log);
+            last = id;
+          }
+          if (!stage || stage.closed) return;
+          const left = c ? Math.max(0, c.dur - S.pos) : 0;
+          stage.document.body.innerHTML = `<div style="font-size:3vw;color:#999">${new Date().toLocaleTimeString()}</div>
+            <div style="font-size:6vw">${esc(c?.name ?? 'No cue')}</div>
+            <div style="font-size:14vw;color:${left < 10 && S.playing ? '#f55' : '#fff'}">${fmt(left)}</div>
+            <div style="font-size:4vw;color:#f5a000">Next: ${esc(S.cues[S.cur + 1]?.name ?? 'End')}</div>
+            <p style="font-size:3vw;white-space:pre-wrap">${esc(c?.notes ?? '')}</p>`;
+        }, 250);
+
+        const map = load_('stagecue.midi', {});
+        const ACT = { go: () => goNext(), play: () => toggle(), stop: () => $('#stopBtn').click(), black: () => $('#blkBtn').click(),
+          title: () => $(proTitle ? '#pOff' : '#pOn').click(), panic: () => panic() };
+        let learn = null;
+        const onMidi = (e) => {
+          const [st, num_, v = 0] = e.data, type = st & 0xf0, key = st + ':' + num_;
+          if (type !== 0x90 && type !== 0xb0) return;
+          if (learn) {
+            if (!v) return;
+            map[key] = learn;
+            keep('stagecue.midi', map);
+            say('Control assigned.');
+            learn = null;
+          } else if (map[key] === 'fader') {
+            $('#fader').value = v / 127;
+            $('#fader').dispatchEvent(new Event('input'));
+          } else if (v) ACT[map[key]]?.();
+        };
+        $('#pMidi').onclick = async () => {
+          try {
+            const m = await navigator.requestMIDIAccess();
+            const hook = () => m.inputs.forEach((i) => (i.onmidimessage = onMidi));
+            m.onstatechange = hook;
+            hook();
+            say(`MIDI ready. Inputs found: ${m.inputs.size}.`);
+          } catch {
+            say('MIDI is not available or was blocked.');
+          }
+        };
+        $('#pLearn').onclick = () => { learn = $('#pAct').value; say('Press a pad or move a control. Connect MIDI first.'); };
+      }
+          /* ---------- layers and group cues ---------- */
+      let proLayers = [];
+      function proDrawLayers(x, W, H) {
+        for (const l of proLayers) {
+          const el = l.el, iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
+          if (!iw || !ih) continue;
+          const full = l.pos === 'full', k = full ? Math.min(W / iw, H / ih) : (W * l.size) / 100 / iw,
+            w = iw * k, h = ih * k, m = W * 0.03;
+          const px = full ? (W - w) / 2 : l.pos[1] === 'l' ? m : W - w - m,
+            py = full ? (H - h) / 2 : l.pos[0] === 't' ? m : H - h - m;
+          x.save();
+          x.setTransform(1, 0, 0, 1, 0, 0);
+          x.globalAlpha = 1;
+          x.filter = 'none';
+          x.drawImage(el, px, py, w, h);
+          x.restore();
+        }
+      }
+      {
+        document.body.insertAdjacentHTML('beforeend', `<dialog id="lyd" style="position:fixed;top:56px;right:8px;left:auto;margin:0;z-index:61;width:min(430px,92vw);max-height:80vh;overflow:auto">
+          <h3 style="margin-top:0">Layers and groups</h3>
+          <p>Cue <select id="lC" style="max-width:280px"></select></p>
+          <p>Place <select id="lP"><option value="full">Full screen</option><option value="tr">Top right</option><option value="tl">Top left</option><option value="br">Bottom right</option><option value="bl">Bottom left</option></select>
+            Corner size <input id="lS" type="number" value="20" min="5" max="100" style="width:60px">% <label><input type="checkbox" id="lL" checked> Loop</label></p>
+          <p><button id="lGo">Start as layer now</button></p>
+          <div id="lRun"></div>
+          <h3>Group cue</h3>
+          <p>When <select id="lM" style="max-width:220px"></select> starts, start the cue above after <input id="lD" type="number" value="0" min="0" style="width:60px"> s <button id="lAdd">Add to group</button></p>
+          <p><input id="lA" placeholder="Name" size="14"> <input id="lB" placeholder="Caption" size="16"> <button id="lTi">Add title to group</button></p>
+          <div id="lGrp"></div>
+          <p class="sub" id="lSt" aria-live="polite"></p>
+          <p style="text-align:right;margin:0"><button id="lX">Close</button></p></dialog>`);
+        const D = $('#lyd');
+        const say = (m) => ($('#lSt').textContent = m);
+        const items = (c) => { try { const a = JSON.parse(c.grp); return Array.isArray(a) ? a : []; } catch { return []; } };
+        const main = () => S.cues.find((k) => k.id === +$('#lM').value);
+        let lead = null, timers = [], groupTitle = null;
+
+        const row = (box, text, fn) => {
+          const b = document.createElement('button');
+          b.textContent = '✕ ' + text;
+          b.style.cssText = 'display:block;width:100%;text-align:left;text-transform:none;margin-bottom:4px';
+          b.onclick = fn;
+          box.append(b);
+        };
+        const list = () => {
+          $('#lRun').innerHTML = $('#lGrp').innerHTML = '';
+          for (const l of proLayers) row($('#lRun'), l.name + (l.group ? ' (group)' : ''), () => drop(l));
+          const m = main();
+          if (m) items(m).forEach((it, i) => row($('#lGrp'),
+            `${Array.isArray(it.title) ? 'Title: ' + it.title.join(' / ') : S.cues.find((k) => k.id === it.id)?.name ?? 'Missing cue'} at ${it.delay} s`,
+            () => edit((a) => a.splice(i, 1))));
+        };
+        // Removes a layer. Sound fades over one second unless hard is set.
+        const drop = (l, hard) => {
+          proLayers = proLayers.filter((k) => k !== l);
+          list();
+          const el = l.el;
+          if (!el.pause) return;
+          const end = () => { el.pause(); el.removeAttribute('src'); el.load(); };
+          if (hard) return end();
+          const v = el.volume;
+          let n = 10;
+          const t = setInterval(() => {
+            el.volume = (v * --n) / 10;
+            if (!n) { clearInterval(t); end(); }
+          }, 100);
+        };
+        const startLayer = (it, group) => {
+          const c = S.cues.find((k) => k.id === it.id);
+          if (!c || !c.url) return say('That cue has no media.');
+          const el = c.type === 'image' ? new Image() : document.createElement(c.type);
+          el.src = c.url;
+          const layer = { ...it, el, name: c.name, group };
+          if (c.type !== 'image') {
+            el.loop = it.loop;
+            el.muted = c.mute;
+            el.volume = Math.min(1, c.vol);
+            el.playsInline = true;
+            el.onended = () => drop(layer, true);
+            ac = ac || new AudioContext();
+            ac.resume();
+            try {
+              const n = ac.createMediaElementSource(el);
+              n.connect(ac.destination);
+              if (bdest) n.connect(bdest);
+            } catch {}
+            el.currentTime = c.inp;
+            el.play().catch(() => say('The browser blocked playback. Click the page once and retry.'));
+          }
+          proLayers.push(layer);
+          list();
+        };
+        const endGroup = (hard) => {
+          timers.forEach(clearTimeout);
+          timers = [];
+          proLayers.filter((l) => l.group).forEach((l) => drop(l, hard));
+          if (groupTitle && proTitle === groupTitle) proTitle = null;
+          groupTitle = lead = null;
+        };
+
+        // Stop and Panic also clear every layer.
+        const halt = () => { endGroup(true); [...proLayers].forEach((l) => drop(l, true)); };
+        const stop0 = stopAll, panic0 = panic;
+        stopAll = () => { halt(); stop0(); };
+        panic = () => { halt(); panic0(); };
+        $('#stopBtn').onclick = stopAll;
+        $('#panic').onclick = panic;
+
+        setInterval(() => {
+          const c = S.cues[S.cur];
+          if (lead !== null && c?.id !== lead) endGroup();
+          if (S.playing && c && lead === null) {
+            lead = c.id;
+            for (const it of items(c))
+              timers.push(setTimeout(() => {
+                if (Array.isArray(it.title)) proTitle = groupTitle = it.title;
+                else startLayer(it, true);
+              }, num(it.delay, 0, 0, 3600) * 1000));
+          }
+          proLayers.filter((l) => !S.cues.some((k) => k.id === l.id)).forEach((l) => drop(l, true));
+        }, 100);
+
+        const edit = (fn) => {
+          const m = main();
+          if (!m) return say('Add cues first.');
+          if (lock) return say('Unlock the show first.');
+          const a = items(m);
+          fn(a);
+          snap();
+          m.grp = a.length ? JSON.stringify(a) : '';
+          saveSoon();
+          list();
+        };
+        const pick = () => ({ id: +$('#lC').value, pos: $('#lP').value, size: num($('#lS').value, 20, 5, 100), loop: $('#lL').checked });
+        const delay = () => num($('#lD').value, 0, 0, 3600);
+        $('#lGo').onclick = () => startLayer(pick());
+        $('#lAdd').onclick = () => {
+          const it = pick();
+          if (it.id === main()?.id) return say('Choose a different cue at the top.');
+          edit((a) => a.push({ ...it, delay: delay() }));
+        };
+        $('#lTi').onclick = () => {
+          const title = [$('#lA').value.trim(), $('#lB').value.trim()];
+          if (!title[0] && !title[1]) return say('Type a name or caption.');
+          edit((a) => a.push({ title, delay: delay() }));
+        };
+        $('#lM').onchange = list;
+        $('#lX').onclick = () => D.close();
+        D.onkeydown = (e) => { if (e.key !== 'Escape') e.stopPropagation(); };
+        $('#lyBtn').onclick = () => {
+          if (D.open) return D.close();
+          $('#lC').innerHTML = $('#lM').innerHTML = S.cues.map((c, i) => `<option value="${c.id}">${i + 1}. ${esc(c.name)}</option>`).join('');
+          list();
+          D.show();
+        };
+      }
+          /* ---------- timed cues, corner correction, remote and backup ---------- */
+      {
+        document.body.insertAdjacentHTML('beforeend', `<dialog id="xd" style="position:fixed;top:56px;right:8px;left:auto;margin:0;z-index:62;width:min(430px,92vw);max-height:80vh;overflow:auto">
+          <h3 style="margin-top:0">Timed cues</h3>
+          <p><select id="tC" style="max-width:220px"></select> <input id="tT" type="time"> <button id="tSet">Set time</button> <button id="tNo">Remove</button></p>
+          <p><label><input type="checkbox" id="tArm"> Arm timed cues</label></p><p class="sub" id="tL"></p>
+          <h3>Corner correction</h3>
+          <p>Output screen <select id="kS"></select> <button id="kR">Reset</button></p>
+          <div id="kP" style="position:relative;width:256px;height:144px;margin:20px auto;border:1px dashed var(--ln)"></div>
+          <h3>Phone remote and backup</h3>
+          <p>Main computer: <button id="rNew">1. Create code</button> <button id="rAcc">3. Connect answer</button></p>
+          <p>Other device, step 2: <button id="rRem">Join as remote</button> <button id="rBak">Join as backup</button></p>
+          <textarea id="rCode" rows="3" style="width:100%;box-sizing:border-box" placeholder="Paste a code here"></textarea>
+          <p class="sub" id="xSt" aria-live="polite"></p>
+          <p style="text-align:right;margin:0"><button id="xX">Close</button></p></dialog>
+          <div id="rmt" style="display:none;position:fixed;inset:0;z-index:999;background:#000;color:#fff;padding:16px;flex-direction:column;gap:12px;text-align:center;font-size:20px">
+          <div id="rNow"></div>
+          <button data-r="go" style="flex:3;font-size:48px;background:#1a7f37;color:#fff">GO</button>
+          <button data-r="stop" style="flex:1;font-size:28px;background:#d33;color:#fff">Stop</button>
+          <button data-r="black" style="flex:1;font-size:28px">Black</button>
+          <button id="rExit">Leave remote</button></div>`);
+        const D = $('#xd');
+        const say = (m) => ($('#xSt').textContent = m);
+
+        // Timed cues fire at a clock time, only while armed.
+        const times = () => ($('#tL').textContent = S.cues.filter((c) => c.at).map((c) => `${c.at} ${c.name}`).join(', ') || 'No timed cues.');
+        const setAt = (v) => {
+          const c = S.cues.find((k) => k.id === +$('#tC').value);
+          if (!c || lock) return say(lock ? 'Unlock the show first.' : 'Add cues first.');
+          snap();
+          c.at = v;
+          saveSoon();
+          times();
+        };
+        $('#tSet').onclick = () => setAt($('#tT').value);
+        $('#tNo').onclick = () => setAt('');
+        let fired = '';
+        setInterval(() => {
+          if (!$('#tArm').checked) return;
+          const d = new Date(), now = d.toTimeString().slice(0, 5), key = d.toDateString() + now;
+          if (key === fired) return;
+          const i = S.cues.findIndex((c) => c.at === now);
+          if (i >= 0) { fired = key; go(i, true, true); }
+        }, 1000);
+
+        // Corner correction: warp each output canvas so its corners land where dragged.
+        let warps = {};
+        try { warps = JSON.parse(localStorage.getItem('stagecue.warp')) || {}; } catch {}
+        const saveW = () => { try { localStorage.setItem('stagecue.warp', JSON.stringify(warps)); } catch {} };
+        const unit = () => [[0, 0], [100, 0], [100, 100], [0, 100]];
+        const matrix = (q, w, h) => {
+          const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q.map(([x, y]) => [(x * w) / 100, (y * h) / 100]);
+          const ax = x1 - x2, bx = x3 - x2, cx = x0 - x1 + x2 - x3, ay = y1 - y2, by = y3 - y2, cy = y0 - y1 + y2 - y3,
+            det = ax * by - bx * ay, g = (cx * by - bx * cy) / det, j = (ax * cy - cx * ay) / det;
+          return `matrix3d(${[(x1 - x0 + g * x1) / w, (y1 - y0 + g * y1) / w, 0, g / w, (x3 - x0 + j * x3) / h, (y3 - y0 + j * y3) / h, 0, j / h, 0, 0, 1, 0, x0, y0, 0, 1]})`;
+        };
+        const draw0 = drawOut;
+        drawOut = (o) => {
+          draw0(o);
+          const cv = o.cv, q = warps[o.ti || 0];
+          if (!cv.offsetWidth) return;
+          const t = q ? matrix(q, cv.offsetWidth, cv.offsetHeight) : '';
+          if (cv._warp !== t) {
+            cv._warp = t;
+            cv.style.transformOrigin = '0 0';
+            cv.style.transform = t;
+          }
+        };
+        const pad = () => {
+          const P = $('#kP'), n = $('#kS').value;
+          P.innerHTML = '';
+          (warps[n] || unit()).forEach(([x, y], k) => {
+            const d = document.createElement('div');
+            d.style.cssText = `position:absolute;left:${x}%;top:${y}%;width:22px;height:22px;margin:-11px;border-radius:50%;background:#f5a000;cursor:move;touch-action:none`;
+            d.onpointerdown = (e) => d.setPointerCapture(e.pointerId);
+            d.onpointermove = (e) => {
+              if (!d.hasPointerCapture(e.pointerId)) return;
+              const r = P.getBoundingClientRect(), lim = (v) => Math.max(-10, Math.min(110, v));
+              const q = (warps[n] ||= unit());
+              q[k] = [lim(((e.clientX - r.left) / r.width) * 100), lim(((e.clientY - r.top) / r.height) * 100)];
+              d.style.left = q[k][0] + '%';
+              d.style.top = q[k][1] + '%';
+              saveW();
+            };
+            P.append(d);
+          });
+        };
+        $('#kS').onchange = pad;
+        $('#kR').onclick = () => { delete warps[$('#kS').value]; saveW(); pad(); };
+
+        // Remote and backup share one peer-to-peer data channel.
+        const links = new Set();
+        let pc = null, role = 'host', last = {};
+        const send = (ch, m) => ch.readyState === 'open' && ch.send(JSON.stringify(m));
+        const follow = (m) => {
+          if (!S.cues[m.i]) return;
+          const changed = m.i !== last.i || m.p !== last.p;
+          last = m;
+          if (m.b !== blk) $('#blkBtn').click();
+          if (changed) {
+            if (m.i !== S.cur) go(m.i, m.p, true);
+            else if (m.p && !S.playing) start();
+            else if (!m.p && S.playing) (m.s ? stopAll : pause)();
+          } else if (m.p && m.i === S.cur && Math.abs(S.pos - m.t) > 1) seek(m.t / cur().dur);
+        };
+        const wire = (ch) => {
+          ch.onopen = () => {
+            links.add(ch);
+            say('Connected.');
+            if (role === 'remote') { D.close(); $('#rmt').style.display = 'flex'; }
+          };
+          ch.onclose = () => {
+            links.delete(ch);
+            say('Disconnected.');
+            $('#rNow').textContent = 'Disconnected';
+          };
+          ch.onmessage = (e) => {
+            let m;
+            try { m = JSON.parse(e.data); } catch { return; }
+            if (role === 'host') ({ go: goNext, stop: () => stopAll(), black: () => $('#blkBtn').click() })[m.cmd]?.();
+            else if (role === 'remote') $('#rNow').textContent = `${m.p ? 'Playing' : 'Ready'}: ${m.now}. Next: ${m.next}`;
+            else follow(m);
+          };
+        };
+        setInterval(() => {
+          if (role !== 'host' || !links.size) return;
+          const m = { i: S.cur, p: S.playing, t: S.pos, s: !!S.panicked, b: blk, now: S.cues[S.cur]?.name ?? 'No cue', next: S.cues[S.cur + 1]?.name ?? 'End' };
+          links.forEach((c) => send(c, m));
+        }, 150);
+        const showCode = async (msg) => {
+          await gathered(pc);
+          $('#rCode').value = enc(pc.localDescription);
+          $('#rCode').select();
+          say(msg);
+        };
+        $('#rNew').onclick = async () => {
+          role = 'host';
+          pc = new RTCPeerConnection(RTCCFG);
+          wire(pc.createDataChannel('sc'));
+          await pc.setLocalDescription(await pc.createOffer());
+          showCode('Copy this code to the other device.');
+        };
+        $('#rAcc').onclick = async () => {
+          try { await pc.setRemoteDescription(dec($('#rCode').value)); }
+          catch { say('That answer did not work. Create a new code and try again.'); }
+        };
+        const join = async (as) => {
+          try {
+            const offer = dec($('#rCode').value);
+            pc = new RTCPeerConnection(RTCCFG);
+            pc.ondatachannel = (e) => wire(e.channel);
+            await pc.setRemoteDescription(offer);
+            role = as;
+            last = {};
+            await pc.setLocalDescription(await pc.createAnswer());
+            showCode('Send this answer back to the main computer.');
+          } catch { say('Paste the code from the main computer first.'); }
+        };
+        $('#rRem').onclick = () => join('remote');
+        $('#rBak').onclick = () => join('backup');
+        $('#rmt').querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => links.forEach((c) => send(c, { cmd: b.dataset.r }))));
+        $('#rExit').onclick = () => {
+          links.forEach((c) => c.close());
+          links.clear();
+          role = 'host';
+          $('#rmt').style.display = 'none';
+        };
+
+        $('#xX').onclick = () => D.close();
+        D.onkeydown = (e) => { if (e.key !== 'Escape') e.stopPropagation(); };
+        $('#xBtn').onclick = () => {
+          if (D.open) return D.close();
+          $('#tC').innerHTML = S.cues.map((c, i) => `<option value="${c.id}">${i + 1}. ${esc(c.name)}</option>`).join('');
+          $('#kS').innerHTML = S.screens.map((x, i) => `<option value="${i}">${i + 1}</option>`).join('');
+          pad();
+          times();
+          D.show();
+        };
+      }
     </script>
   </body>
 </html>
