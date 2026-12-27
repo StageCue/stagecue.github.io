@@ -1743,6 +1743,61 @@
         text-transform: uppercase;
         letter-spacing: 0.1em;
       }
+      /* ===== layout refinements ===== */
+      #menu { flex-wrap: wrap; position: relative; z-index: 70; }
+      #menu #showName { width: 160px; }
+      #live { margin-left: auto; }
+      .dd { position: relative; }
+      .dd > div {
+        position: absolute; top: calc(100% + 4px); left: 0; z-index: 80; min-width: 200px;
+        display: grid; gap: 2px; padding: 4px; background: #222; border: 1px solid #444;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+      }
+      .dd > div[hidden] { display: none; }
+      .dd > div button { text-align: left; padding: 8px 10px; }
+      .dd:has(.on:not(#ovBtn)) > button { border-bottom: 2px solid #f5a000; }
+      #left { width: clamp(280px, 25vw, 360px); }
+      #right { width: clamp(240px, 20vw, 300px); }
+      #trow { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+      #trow button { grid-column: span 2; min-width: 0; height: 32px; padding: 0; }
+      #trow #play { grid-column: span 4; }
+      #trow #goBtn { grid-column: span 12; height: 44px; font-size: 18px; min-width: 0; }
+      #trow #loop, #trow #trOn, #trow #panic { grid-column: span 4; font-size: 11px; }
+      #outind { gap: 8px; }
+      #cnt { text-align: right; }
+      .cue.sel { border-color: #101010; }
+      @media (min-width: 821px) and (max-width: 1100px) { #tc { font-size: 28px; letter-spacing: 1px; } }
+      #opi { min-width: 260px; }
+      #opi b { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+      #warn:empty { display: none !important; }
+      #pgmx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      #pgmx[hidden] { display: none; }
+      #insp details { margin: 0 -10px; border-top: 1px solid #111; padding: 0 10px; }
+      #insp summary {
+        margin: 0 -10px; padding: 7px 10px; background: #2a2a2a; color: #bbb; cursor: pointer;
+        font-size: 9.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+      }
+      #insp details[open] summary { margin-bottom: 8px; }
+      #insp details > button { margin-bottom: 8px; }
+      #inspAct {
+        position: sticky; bottom: -10px; display: flex; gap: 6px; margin: 0 -10px -10px;
+        padding: 8px 10px; background: #1f1f1f; border-top: 1px solid #333;
+      }
+      #inspAct button { flex: 1; }
+      button:focus-visible, summary:focus-visible { outline: 2px solid #f5a000; outline-offset: 1px; }
+      @media (max-width: 1100px) {
+        .grp::before { display: none; }
+      }
+      @media (max-width: 820px) {
+        #left, #right { width: auto; max-width: none; flex: none; }
+        #left { max-height: none; }
+        #list { max-height: 40vh; min-height: 120px; }
+        #center { flex: none; }
+        #prevwrap { flex: none; height: 56vw; }
+        #live { margin-left: 0; flex-wrap: wrap; }
+        .dd > div { position: fixed; top: auto; left: 8px; right: 8px; }
+        #menu .brand { width: 100%; }
+      }
     </style>
   </head>
   <body>
@@ -1788,15 +1843,15 @@
         <div id="trans">
           <div id="tc">00:00:00:00</div>
           <div id="trow">
-            <button id="first" title="First (Alt+↑)">⏮</button
-            ><button id="prev" title="Previous (Cmd+↑)">◀◀</button>
-            <button id="play" title="Play/Pause (Space)">▶</button>
-            <button id="goBtn" title="GO (G)">GO</button
-            ><button id="nextb" title="Next (Cmd+↓)">▶▶</button
-            ><button id="last" title="Last (Alt+↓)">⏭</button>
-            <button id="loop" title="Loop Playlist">⟳ Loop</button
-            ><button id="trOn" title="Transition on Play Selected / Jump">⇄ Trans</button>
-            <button id="panic" title="Panic (Cmd+Esc)">PANIC</button>
+            <button id="first" title="First (Alt+↑)" aria-label="First cue">⏮</button>
+            <button id="prev" title="Previous (P)" aria-label="Previous cue">◀◀</button>
+            <button id="play" title="Play/Pause (Space)" aria-label="Play or pause">▶</button>
+            <button id="nextb" title="Next (N)" aria-label="Next cue">▶▶</button>
+            <button id="last" title="Last (Alt+↓)" aria-label="Last cue">⏭</button>
+            <button id="goBtn" title="GO (G)">GO</button>
+            <button id="loop" title="Loop Playlist">⟳ Loop</button>
+            <button id="trOn" title="Transition on Play Selected / Jump">⇄ Trans</button>
+            <button id="panic" title="Panic (Shift+Esc)">PANIC</button>
           </div>
           <div id="outind">
             <span><span class="dot" id="odot"></span><span id="otxt">Output: idle</span></span
@@ -1817,6 +1872,7 @@
         <div id="prevwrap">
           <div id="vscr">
             <div id="stage"></div>
+            <canvas id="pgmx"></canvas>
             <div id="ovl">
               <div id="oBlk"></div>
               <div id="oTst"></div>
@@ -2105,7 +2161,7 @@
         >
         Jump to Selected<br />
         <b>Cmd/Ctrl+↓ / ↑</b> Jump next / previous<br /><b>Alt+↑ / ↓</b> Jump first / last<br />
-        <b>Cmd/Ctrl+Esc</b> Panic<br /><b>Cmd/Ctrl+U</b> Expand/collapse selected<br /><b
+        <b>Cmd/Ctrl+Esc</b> Panic · <b>Esc</b> Close panels<br /><b>Cmd/Ctrl+U</b> Expand/collapse selected<br /><b
           >Cmd/Ctrl+Z</b
         >
         Undo (+Shift: Redo) · <b>D</b> Duplicate · <b>A</b> Select all · <b>S</b> Save<br /><b
@@ -2688,13 +2744,18 @@
         for (const f of [...files])
           await new Promise((res) => {
             setTimeout(res, 8000);
-            const type = f.type.startsWith('video')
-              ? 'video'
-              : f.type.startsWith('audio')
-                ? 'audio'
-                : f.type.startsWith('image')
-                  ? 'image'
-                  : null;
+            const ext = f.name.split('.').pop().toLowerCase();
+            const type =
+              ['video', 'audio', 'image'].find((t) => f.type.startsWith(t)) ||
+              (f.type
+                ? null
+                : /^(mp4|m4v|mov|mkv|webm|ogv)$/.test(ext)
+                  ? 'video'
+                  : /^(mp3|wav|m4a|aac|flac|ogg|opus)$/.test(ext)
+                    ? 'audio'
+                    : /^(png|jpe?g|gif|webp|avif|bmp|svg)$/.test(ext)
+                      ? 'image'
+                      : null);
             if (!type) {
               warn('Unsupported file type: ' + f.name + ' (video, audio and images only)');
               res();
@@ -2783,6 +2844,15 @@
       };
       S.tok = 0;
       S.loopsDone = 0;
+      let hist = [],
+        hi = -1;
+      const showPanel = (d) => {
+        document.querySelectorAll('#prod, #lyd, #xd').forEach((x) => x !== d && x.close());
+        d.show();
+      };
+      const inspOpen = { timing: true };
+      let proTitle = null,
+        proLayers = [];
       let blk = false,
         frz = false,
         tst = false,
@@ -2814,6 +2884,7 @@
         for (const k in CD) if (!(k in c)) c[k] = CD[k];
         c.mdur = c.dur;
         S.cues.push(c);
+        S.hadCues = true;
         if (S.cur < 0) {
           S.cur = 0;
           S.pos = 0;
@@ -3011,6 +3082,8 @@
         S.panicked = true;
         applyOpacity();
         S.loopsDone = 0;
+        frz = false;
+        ovl();
         ui();
       }
       function nudge(d) {
@@ -3038,36 +3111,35 @@
         render();
       }
       // Refresh the operator bar (now/next, elapsed, status).
+      function setText(id, v) {
+        const e = $(id);
+        if (e.textContent !== v) e.textContent = v;
+      }
       function opUI() {
         const c = cur(),
           n = S.cues[S.cur + 1];
         $('#prevwrap').classList.toggle('pgm', !!(S.playing && !S.panicked));
-        $('#nowN').textContent = c ? S.cur + 1 + '. ' + c.name : '—';
-        $('#nxtN').textContent = n ? S.cur + 2 + '. ' + n.name : '—';
-        $('#el').textContent = fmt(S.pos);
-        $('#rem').textContent = fmt(c ? c.dur - S.pos : 0);
+        setText('#nowN', c ? S.cur + 1 + '. ' + c.name : '—');
+        setText('#nxtN', n ? S.cur + 2 + '. ' + n.name : '—');
+        setText('#el', fmt(S.pos));
+        setText('#rem', fmt(c ? c.dur - S.pos : 0));
         $('#rem').classList.toggle('low', !!(S.playing && c && c.dur > 10 && c.dur - S.pos <= 10));
-        $('#stt').textContent = !c
-          ? 'IDLE'
-          : S.panicked
-            ? 'STOPPED'
-            : frz
-              ? 'FROZEN'
-              : S.playing
-                ? 'PLAYING'
-                : 'PAUSED';
-        $('#outs').textContent = blk
-          ? 'BLACK'
-          : tst
-            ? 'TEST PATTERN'
-            : clr
-              ? 'COLOR'
-              : cdT
-                ? 'COUNTDOWN'
-                : 'LIVE';
+        setText(
+          '#stt',
+          !c ? 'IDLE' : S.panicked ? 'STOPPED' : frz ? 'FROZEN' : S.playing ? 'PLAYING' : 'PAUSED',
+        );
         if (outs.some((o) => o.w.closed)) outs = outs.filter((o) => !o.w.closed);
-        $('#outs').textContent +=
-          ' · ' + outs.length + '/' + S.screens.length + ' output window(s)';
+        setText(
+          '#outs',
+          (blk ? 'BLACK' : tst ? 'TEST PATTERN' : clr ? 'COLOR' : cdT ? 'COUNTDOWN' : 'LIVE') +
+            ` · ${outs.length}/${S.screens.length} output window(s)`,
+        );
+        if (c && document.activeElement !== $('#spd')) $('#spd').value = String(c.speed);
+        $('#cdGo').classList.toggle('on', !!cdT);
+        $('#cdGo').textContent = cdT ? 'Stop count' : 'Countdown';
+        $('#undoBtn').disabled = hi <= 0;
+        $('#redoBtn').disabled = hi >= hist.length - 1;
+        $('#dupBtn').disabled = !S.sel.size;
       }
       // Show or hide the output overlays (black, test pattern, colour, countdown).
       function ovl() {
@@ -3160,6 +3232,7 @@
         saveT = setTimeout(() => {
           try {
             snap();
+            if (!S.cues.length && !S.hadCues) return;
             localStorage.setItem('mittiweb.last', JSON.stringify(serial()));
             S.savedAt = new Date();
           } catch (e) {
@@ -3293,6 +3366,7 @@
           }
           S.cues.push(c);
         }
+        S.hadCues = S.cues.length > 0;
         S.id = Math.max(S.id, 0, ...S.cues.map((c) => c.id));
         if (S.cues.length) S.cur = 0;
         mount(false);
@@ -3383,6 +3457,7 @@
         S.tok++;
         S.cur = i;
         S.pos = 0;
+        S.loopsDone = 0;
         mount(xfade && S.prefs.tr);
         S.last = performance.now();
         if (play) start();
@@ -3424,19 +3499,15 @@
       function toggle() {
         S.playing ? pause() : start();
       }
-      function nextAuto() {
-        if (S.cur < S.cues.length - 1) go(S.cur + 1, true, false);
-        else if (S.prefs.loop) go(0, true, false);
-        else {
-          S.playing = false;
-          S.pos = cur().dur;
-          pauseEl();
-          ui();
-        }
-      }
       // Go to a cue, following the "Jump behaviour" preference.
       function jump(i) {
         go(Math.max(0, Math.min(S.cues.length - 1, i)), S.prefs.jump === 'trigger', true);
+      }
+      // Next / previous. At either end it wraps only when Loop Playlist is on.
+      function stepCue(d) {
+        let i = S.cur + d;
+        if (S.prefs.loop && S.cues.length) i = (i + S.cues.length) % S.cues.length;
+        if (S.cues[i]) jump(i);
       }
       function playSel() {
         const i = [...S.sel]
@@ -3456,7 +3527,7 @@
           pause();
           if (m === 'rewind') {
             S.pos = 0;
-            if (curEl) curEl.currentTime = 0;
+            if (curEl) curEl.currentTime = cur().inp;
           }
           if (m === 'next' && S.cur < S.cues.length - 1) {
             go(S.cur + 1, false, false);
@@ -3484,11 +3555,26 @@
           if (S.pos >= c.dur - 0.02 || (curEl && curEl.ended)) atEnd();
         }
         fx();
+        drawProgramExtras();
         if (bc.on)
           try {
             drawOut(bc.o);
           } catch (e) {}
         ui();
+      }
+      // Title and picture layers are drawn on canvas; mirror them on the program monitor.
+      function drawProgramExtras() {
+        const cv = $('#pgmx'),
+          on = proTitle || proLayers.length;
+        cv.hidden = !on;
+        if (!on) return;
+        const w = Math.round(cv.clientWidth * devicePixelRatio),
+          h = Math.round(cv.clientHeight * devicePixelRatio);
+        if (cv.width !== w || cv.height !== h) Object.assign(cv, { width: w, height: h });
+        const x = cv.getContext('2d');
+        x.clearRect(0, 0, w, h);
+        proDrawLayers(x, w, h);
+        proThird(x, w, h);
       }
       let lastRaf = 0;
       function loop(now) {
@@ -3517,8 +3603,8 @@
         const c = cur(),
           st = starts()[S.cur] || 0,
           off = parseTC(S.prefs.start);
-        $('#tc').textContent = fmt(st + S.pos, off);
-        $('#play').textContent = S.playing ? '⏸' : '▶';
+        setText('#tc', fmt(st + S.pos, off));
+        setText('#play', S.playing ? '⏸' : '▶');
         $('#odot').className = 'dot' + (S.playing && !S.panicked ? ' live' : '');
         $('#otxt').textContent = !c
           ? 'Output: idle'
@@ -3661,12 +3747,16 @@
           `<label class="ck"><input type="checkbox" data-k="${k}" ${c[k] ? 'checked' : ''}> ${l}</label>`;
         const tx = (k, l) =>
           `<div class="f"><label>${l}</label><input data-k="${k}" value="${esc(c[k])}"></div>`;
+        const sec = (id, title, body) =>
+          `<details data-s="${id}" ${inspOpen[id] ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
         box.innerHTML =
-          `<div class="f"><label>Cue ID</label><input value="${c.id}" disabled></div>` +
           tx('name', sel.length > 1 ? 'Name (' + sel.length + ')' : 'Name') +
           tx('desc', 'Description') +
           `<div class="f"><label>Color tag</label><select data-k="tag">${['', '#e63946', '#f4a261', '#e9c46a', '#2a9d8f', '#4a90e2', '#a45be0'].map((x) => `<option value="${x}" ${x === c.tag ? 'selected' : ''} style="background:${x || '#222'}">${x ? '●' : 'none'}</option>`).join('')}</select></div>` +
           `<div style="color:var(--mu);font-size:11px;margin-bottom:8px">File: ${esc(c.fname || c.name)} · ${av ? fmt(c.mdur) : 'still'}${c.w ? ` · ${c.w}×${c.h}` : ''}${c.missing ? ' · <b style="color:#f59a23">MISSING</b>' : ''}</div>` +
+          sec(
+            'timing',
+            'Timing',
           (av
             ? n('inp', 'In point (s)', 0, 9999, 0.1) +
               n('outp', 'Out point (s, 0 = end)', 0, 9999, 0.1)
@@ -3678,20 +3768,24 @@
           n('delay', 'Delay before start (s)', 0, 60, 0.5) +
           n('fade', 'Crossfade (s)', 0, 10, 0.1, 1) +
           n('fin', 'Fade in (s)', 0, 10, 0.1) +
-          n('fout', 'Fade out (s)', 0, 10, 0.1) +
+          n('fout', 'Fade out (s)', 0, 10, 0.1),
+          ) +
           (av
-            ? n('speed', 'Speed', 0.25, 2, 0.05, 1) +
-              n('vol', 'Volume', 0, 1, 0.01, 1) +
-              ck('mute', 'Mute')
+            ? sec('audio', 'Speed & audio', n('speed', 'Speed', 0.25, 2, 0.05, 1) + n('vol', 'Volume', 0, 1, 0.01, 1) + ck('mute', 'Mute'))
             : '') +
-          '<h4>Transform</h4>' +
+          sec(
+            'xform',
+            'Picture position',
           n('x', 'Position X %', -100, 100, 1, 1) +
           n('y', 'Position Y %', -100, 100, 1, 1) +
           n('scale', 'Scale', 0.1, 3, 0.01, 1) +
           n('rot', 'Rotation °', -180, 180, 1, 1) +
           ck('fh', 'Flip horizontal') +
-          ck('fv', 'Flip vertical') +
-          '<h4>Effects</h4>' +
+          ck('fv', 'Flip vertical'),
+          ) +
+          sec(
+            'fx',
+            'Effects',
           n('b', 'Brightness', 0, 2, 0.01, 1) +
           n('ct', 'Contrast', 0, 2, 0.01, 1) +
           n('sat', 'Saturation', 0, 2, 0.01, 1) +
@@ -3707,8 +3801,17 @@
           ]
             .map(([v, t]) => `<option value="${v}" ${c.fit === v ? 'selected' : ''}>${t}</option>`)
             .join('')}</select></div>` +
-          `<div class="f"><label>Notes</label><textarea data-k="notes" rows="3" style="width:100%;background:var(--bg);color:inherit;border:1px solid var(--ln);border-radius:5px">${esc(c.notes)}</textarea></div>` +
-          '<button id="rstFx">Reset effects</button> <button id="dupB">Duplicate</button> <button id="rm">Remove</button>';
+              '<button id="rstFx">Reset effects</button>',
+          ) +
+          sec(
+            'notes',
+            'Notes',
+          `<div class="f"><label>Notes</label><textarea data-k="notes" rows="3" aria-label="Notes">${esc(c.notes)}</textarea></div>`,
+          ) +
+          '<div id="inspAct"><button id="dupB">Duplicate</button><button id="rm">Remove</button></div>';
+        box.querySelectorAll('details').forEach(
+          (d) => (d.ontoggle = () => (inspOpen[d.dataset.s] = d.open)),
+        );
         box.querySelectorAll('[data-k]').forEach(
           (i) =>
             (i.oninput = () => {
@@ -3723,6 +3826,7 @@
                     : i.value;
               sel.forEach((x) => {
                 if (['inp', 'outp'].includes(k) && x.type === 'image') return;
+                if (k === 'dur' && x.type !== 'image') return;
                 x[k] = v;
                 if (['inp', 'outp'].includes(k)) recalc(x);
               });
@@ -3915,7 +4019,7 @@
         a.href = URL.createObjectURL(
           new Blob([JSON.stringify(serial(), null, 1)], { type: 'application/json' }),
         );
-        a.download = ($('#showName').value || 'show').replace(/[^\w\- ]+/g, '') + '.stagecue.json';
+        a.download = ($('#showName').value || 'show').replace(/[^\p{L}\p{N}_\- ]+/gu, '') + '.stagecue.json';
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         warn('Saved. Media stays in this browser; the JSON holds cues and settings.');
@@ -3969,7 +4073,8 @@
         x.globalAlpha = 1;
         x.fillStyle = '#000';
         x.fillRect(0, 0, W, H);
-        const so = parseFloat($('#stage').style.opacity),
+        // Computed value, so output windows fade along with the preview.
+        const so = parseFloat(getComputedStyle($('#stage')).opacity),
           sa = isNaN(so) ? 1 : so;
         [...$('#stage').children].forEach((L) => {
           const c = L._c,
@@ -4291,6 +4396,7 @@
             $('#startd').close();
           };
         }
+        $('#sSkip').textContent = S.cues.length ? 'Cancel' : 'Skip – start empty';
         draft = [{ w: 1920, h: 1080 }];
         $('#sN').value = '1';
         $('#sName').value = 'Untitled project';
@@ -4301,9 +4407,11 @@
       $('#sOpen').onclick = () => $('#pfile').click();
       $('#sSkip').onclick = () => {
         S.ready = true;
+        if (!hist.length) snap();
         $('#startd').close();
       };
-      $('#startd').addEventListener('cancel', (e) => e.preventDefault());
+      // Escape cancels only when there is a show to go back to.
+      $('#startd').addEventListener('cancel', (e) => S.cues.length || e.preventDefault());
       $('#sGo').onclick = async () => {
         await loadShow({
           app: 'mitti-web',
@@ -4873,10 +4981,10 @@
       // Actions that can be assigned to a key: label and function.
       const ACT = {
         play: ['Play / Pause', () => toggle()],
-        stop: ['Stop', stopAll],
-        next: ['Next cue', () => jump(S.cur + 1)],
-        prev: ['Previous cue', () => jump(S.cur - 1)],
-        panic: ['Panic', panic],
+        stop: ['Stop', () => stopAll()],
+        next: ['Next cue', () => stepCue(1)],
+        prev: ['Previous cue', () => stepCue(-1)],
+        panic: ['Panic', () => panic()],
         black: ['Black', () => $('#blkBtn').click()],
         freeze: ['Freeze', () => $('#frzBtn').click()],
         test: ['Test pattern', () => $('#tstBtn').click()],
@@ -5101,8 +5209,6 @@
       };
       setTimeout(() => sdConnect(true), 600);
       /* ---------- undo / redo, cue sheet, thumbnails ---------- */
-      let hist = [],
-        hi = -1;
       const hj = () => JSON.stringify(S.cues, (k, v) => (k === 'peaks' ? undefined : v));
       // == UNDO / REDO == Snapshots of the cue list (up to 60).
       function snap() {
@@ -5140,7 +5246,7 @@
       function cueSheet() {
         const st = starts(),
           off = parseTC(S.prefs.start),
-          q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+          q = (s) => '"' + String(s == null ? '' : s).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
         const rows = [
           [
             '#',
@@ -5224,20 +5330,67 @@
         const br = m.querySelector('b');
         br.className = 'brand';
         br.innerHTML = '<i></i>StageCue';
-        $('#addBtn').textContent = '＋ Media';
-        $('#dupBtn').textContent = 'Duplicate';
-        $('#prefBtn').textContent = 'Preferences';
-        $('#ovBtn').textContent = 'Overlays';
-        $('#outBtn').textContent = 'Windows…';
-        $('#fsBtn').textContent = 'Fullscreen';
+        const label = {
+          addBtn: '＋ Media',
+          dupBtn: 'Duplicate',
+          newBtn: 'New show…',
+          openBtn: 'Open show…',
+          saveBtn: 'Save show',
+          relBtn: 'Relink media…',
+          chkBtn: 'Check show',
+          csvBtn: 'Export cue sheet',
+          outBtn: 'Output windows…',
+          fsBtn: 'Fullscreen preview',
+          prefBtn: 'Preferences…',
+          ovBtn: 'Name overlay',
+          helpBtn: 'Keyboard shortcuts',
+        };
+        for (const k in label) $('#' + k).textContent = label[k];
+        const menu = (t, ids) => {
+          const w = document.createElement('div'),
+            b = document.createElement('button'),
+            p = document.createElement('div');
+          w.className = 'dd';
+          b.textContent = t + ' ▾';
+          b.setAttribute('aria-haspopup', 'true');
+          b.setAttribute('aria-expanded', 'false');
+          p.hidden = true;
+          ids.forEach((i) => p.append($('#' + i)));
+          b.onclick = () => {
+            const open = p.hidden;
+            closeMenus();
+            p.hidden = !open;
+            b.setAttribute('aria-expanded', open);
+          };
+          w.append(b, p);
+          return w;
+        };
+        const closeMenus = () =>
+          m.querySelectorAll('.dd').forEach((d) => {
+            d.lastChild.hidden = true;
+            d.firstChild.setAttribute('aria-expanded', 'false');
+          });
+        // A click anywhere else, or on a menu item, closes the menu.
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('.dd > button')) closeMenus();
+        });
+        addEventListener('keydown', (e) => e.key === 'Escape' && closeMenus(), true);
+        const live = mk('Live', ['stopBtn', 'blkBtn', 'frzBtn', 'tstBtn', 'clrBtn', 'lockBtn']);
+        live.id = 'live';
         m.prepend(
           br,
-          mk('Show', ['showName', 'newBtn', 'openBtn', 'saveBtn', 'relBtn', 'chkBtn', 'csvBtn']),
-          mk('Cues', ['undoBtn', 'redoBtn', 'addBtn', 'dupBtn']),
-          mk('Operator', ['stopBtn', 'blkBtn', 'frzBtn', 'tstBtn', 'clrBtn', 'lockBtn']),
-          mk('Output', ['wallBtn', 'outBtn', 'fsBtn', 'bcBtn', 'sdBtn']),
-          mk('View', ['prefBtn', 'ovBtn', 'helpBtn']),
+          $('#showName'),
+          menu('File', ['newBtn', 'openBtn', 'saveBtn', 'relBtn', 'chkBtn', 'csvBtn']),
+          mk('Cues', ['addBtn', 'dupBtn', 'undoBtn', 'redoBtn']),
+          menu('Output', ['outBtn', 'wallBtn', 'fsBtn', 'bcBtn', 'sdBtn']),
+          menu('Tools', ['lyBtn', 'xBtn', 'proBtn', 'aiBtn']),
+          menu('View', ['prefBtn', 'ovBtn', 'helpBtn']),
+          live,
         );
+        $('#stopBtn').removeAttribute('style');
+        $('#estop').removeAttribute('style');
+        $('#eye').setAttribute('aria-label', 'Fade output in or out');
+        $('#showName').setAttribute('aria-label', 'Show name');
       })();
       /* ---------- prefs ---------- */
       // == PREFERENCES ==
@@ -5297,8 +5450,8 @@
       $('#fsBtn').onclick = () =>
         $('#prevwrap').requestFullscreen && $('#prevwrap').requestFullscreen();
       $('#play').onclick = toggle;
-      $('#nextb').onclick = () => jump(S.cur + 1);
-      $('#prev').onclick = () => jump(S.cur - 1);
+      $('#nextb').onclick = () => stepCue(1);
+      $('#prev').onclick = () => stepCue(-1);
       $('#first').onclick = () => jump(0);
       $('#last').onclick = () => jump(S.cues.length - 1);
       $('#loop').onclick = () => {
@@ -5315,6 +5468,7 @@
       $('#fader').oninput = (e) => {
         S.fader = +e.target.value;
         applyOpacity();
+        $('#stage').style.transitionDuration = '0s';
       };
       $('#eye').onclick = (e) => {
         S.fader = S.fader > 0.5 ? 0 : 1;
@@ -5354,9 +5508,17 @@
       document.addEventListener('keydown', (e) => {
         if (
           e.target.matches('textarea,select,input:not([type=range]):not([type=checkbox])') ||
-          document.querySelector('dialog[open]')
+          document.querySelector('dialog:modal')
         )
           return;
+        // Let a focused slider use the arrow keys, and Enter press a focused button.
+        if (e.target.matches('input[type=range]') && e.key.startsWith('Arrow') && !e.metaKey && !e.ctrlKey)
+          return;
+        if (e.key === 'Enter' && e.target.matches('button')) return;
+        if (e.key === 'Escape' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+          document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+          return;
+        }
         const m = e.metaKey || e.ctrlKey,
           k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (k.startsWith('Arrow')) e.preventDefault();
@@ -5366,8 +5528,7 @@
         }
         if (k === 'PageDown' || k === 'PageUp') {
           e.preventDefault();
-          const t = S.cur + (k === 'PageDown' ? 1 : -1);
-          if (S.cues[t]) jump(t);
+          stepCue(k === 'PageDown' ? 1 : -1);
           return;
         }
         if (!m && (k === 'b' || k === '.')) {
@@ -5384,10 +5545,10 @@
           playSel();
         } else if (m && k === 'ArrowDown') {
           e.preventDefault();
-          jump(S.cur + 1);
+          stepCue(1);
         } else if (m && k === 'ArrowUp') {
           e.preventDefault();
-          jump(S.cur - 1);
+          stepCue(-1);
         } else if (e.altKey && k === 'ArrowUp') {
           e.preventDefault();
           jump(0);
@@ -5420,9 +5581,9 @@
         } else if (!m && !e.altKey && k === 's') {
           stopAll();
         } else if (!m && !e.altKey && k === 'n') {
-          jump(S.cur + 1);
+          stepCue(1);
         } else if (!m && k === 'p') {
-          jump(S.cur - 1);
+          stepCue(-1);
         } else if (!m && k === 'l') {
           toggleLoopCue();
         } else if (!m && k === 'f') {
@@ -5582,7 +5743,7 @@
         }
       });
       addEventListener('pagehide', () => {
-        if (S.ready)
+        if (S.ready && (S.cues.length || S.hadCues))
           try {
             localStorage.setItem('mittiweb.last', JSON.stringify(serial()));
           } catch (e) {}
@@ -5771,7 +5932,6 @@
         };
       }
           /* ---------- pro tools ---------- */
-      let proTitle = null;
       function proThird(x, W, H) {
         if (!proTitle) return;
         const [a, b] = proTitle, h = H * 0.16, y = H * 0.74, l = W * 0.05;
@@ -5815,7 +5975,7 @@
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         };
-        $('#proBtn').onclick = () => (D.open ? D.close() : D.show());
+        $('#proBtn').onclick = () => (D.open ? D.close() : showPanel(D));
         $('#pX').onclick = () => D.close();
         D.onkeydown = (e) => { if (e.key !== 'Escape') e.stopPropagation(); };
 
@@ -5962,7 +6122,6 @@
         $('#pLearn').onclick = () => { learn = $('#pAct').value; say('Press a pad or move a control. Connect MIDI first.'); };
       }
           /* ---------- layers and group cues ---------- */
-      let proLayers = [];
       function proDrawLayers(x, W, H) {
         for (const l of proLayers) {
           const el = l.el, iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
@@ -6115,7 +6274,7 @@
           if (D.open) return D.close();
           $('#lC').innerHTML = $('#lM').innerHTML = S.cues.map((c, i) => `<option value="${c.id}">${i + 1}. ${esc(c.name)}</option>`).join('');
           list();
-          D.show();
+          showPanel(D);
         };
       }
           /* ---------- timed cues, corner correction, remote and backup ---------- */
@@ -6294,7 +6453,7 @@
           $('#kS').innerHTML = S.screens.map((x, i) => `<option value="${i}">${i + 1}</option>`).join('');
           pad();
           times();
-          D.show();
+          showPanel(D);
         };
       }
     </script>
